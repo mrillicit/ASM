@@ -116,8 +116,15 @@ async def normalize_output(
         )
 
         asset = await upsert_asset(session, actual_asset_type, asset_value)
-        template_id  = record.get("template-id") or ""
-        matcher_name = record.get("matcher-name") or ""
+        # Use fingerprint_fields from YAML when present (e.g. port scanners),
+        # otherwise fall back to nuclei-style template-id / matcher-name.
+        fp_fields = parser.get("fingerprint_fields", [])
+        if fp_fields:
+            template_id  = ":".join(str(record.get(f) or "") for f in fp_fields)
+            matcher_name = ""
+        else:
+            template_id  = record.get("template-id") or ""
+            matcher_name = record.get("matcher-name") or ""
         fingerprint  = build_fingerprint(
             tool_name, asset_value, finding_type, template_id, matcher_name
         )

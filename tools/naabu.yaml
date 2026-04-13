@@ -1,0 +1,65 @@
+# Tool Descriptor Schema v1 — naabu fast port scanner
+name: naabu
+version: "2.3.7"
+enabled: true
+tier: 1
+stage: enumeration
+description: "Fast SYN/CONNECT port scanner with JSONL output"
+
+execution:
+  input_type: ip
+  batch_input: true
+  batch_flag: "-l"
+  chunk_size: 50
+  timeout_seconds: 3600
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-json"
+        - "-silent"
+        - "-top-ports"
+        - "1000"
+    quick:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-json"
+        - "-silent"
+        - "-p"
+        - "80,443,8080,8443,8000,3000,4000,25,22,21"
+
+output_parser:
+  type: jsonl
+  asset_field: ip
+  asset_type: ip
+  finding_type: open_port
+  severity: info
+  title_template: "Open port {{port}}/{{protocol}} on {{ip}}"
+  detail_fields:
+    - port
+    - protocol
+    - tls
+  fingerprint_fields:
+    - port
+    - protocol
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4001
+  class_name: "Network Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    dst_endpoint.ip: ip
+    dst_endpoint.port: port
+    metadata.product.name: naabu
+    finding.title: "{{title}}"

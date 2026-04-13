@@ -4,6 +4,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget ca-certificates unzip nmap \
     && rm -rf /var/lib/apt/lists/*
 
+# Install dnsx v1.2.1
+RUN wget -q https://github.com/projectdiscovery/dnsx/releases/download/v1.2.1/dnsx_1.2.1_linux_amd64.zip \
+    -O /tmp/dnsx.zip && \
+    cd /tmp && unzip dnsx.zip dnsx && \
+    mv dnsx /usr/local/bin/dnsx && \
+    chmod +x /usr/local/bin/dnsx && \
+    rm /tmp/dnsx.zip
+
+# Install naabu v2.3.7 (multi-arch: arm64 + amd64)
+RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && \
+    wget -q "https://github.com/projectdiscovery/naabu/releases/download/v2.3.7/naabu_2.3.7_linux_${ARCH}.zip" \
+    -O /tmp/naabu.zip && \
+    cd /tmp && unzip naabu.zip naabu && \
+    mv naabu /usr/local/bin/naabu && \
+    chmod +x /usr/local/bin/naabu && \
+    rm /tmp/naabu.zip
+
 # Install subfinder v2.6.3
 RUN wget -q https://github.com/projectdiscovery/subfinder/releases/download/v2.6.3/subfinder_2.6.3_linux_amd64.zip \
     -O /tmp/subfinder.zip && \

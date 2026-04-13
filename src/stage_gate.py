@@ -56,12 +56,12 @@ async def collect_assets_for_stage(
         return [row[0] for row in result.fetchall()]
 
     if stage == "enumeration":
-        # Use all domain assets linked to this scan (seed + discovered)
+        # Use all domain + ip assets linked to this scan (seed + discovered)
         result = await session.execute(
             select(Asset.value)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
-            .where(Asset.type == "domain")
+            .where(Asset.type.in_(["domain", "ip"]))
         )
         return [row[0] for row in result.fetchall()]
 
@@ -123,6 +123,33 @@ async def register_discovered_assets(
         await add_scan_target(session, scan_run_id, asset_id, origin="discovered")
         count += 1
         logger.debug("Stage gate [%s]: registered %s as discovered target", stage, asset_value)
+
+    # Promote IPs from dnsx detail.a[] so nmap/naabu can consume them in enumeration
+    if stage == "discovery":
+        ip_result = await session.execute(text("""
+            SELECT DISTINCT jsonb_array_elements_text(f.detail->'a') AS ip
+            FROM findings f
+            JOIN tool_executions te ON te.scan_run_id = f.scan_run_id
+                AND te.tool_name = f.tool_name
+            WHERE f.scan_run_id = :scan_run_id
+              AND te.stage = 'discovery'
+              AND f.detail ? 'a'
+              AND f.detail->'a' != 'null'::jsonb
+        """), {"scan_run_id": scan_run_id})
+        for (ip,) in ip_result.fetchall():
+            if not ip:
+                continue
+            ip_asset = await upsert_asset(session, "ip", ip)
+            existing = await session.execute(
+                select(ScanTarget).where(
+                    ScanTarget.scan_run_id == scan_run_id,
+                    ScanTarget.asset_id == ip_asset.id,
+                ).limit(1)
+            )
+            if not existing.scalar_one_or_none():
+                await add_scan_target(session, scan_run_id, ip_asset.id, origin="discovered")
+                count += 1
+                logger.debug("Stage gate [discovery]: promoted IP %s from dns detail", ip)
 
     if count:
         logger.info("Stage gate [%s]: %d new assets registered for next stage", stage, count)

@@ -1,0 +1,66 @@
+# Tool Descriptor Schema v1 — dnsx DNS resolver and validator
+name: dnsx
+version: "1.2.1"
+enabled: true
+tier: 1
+stage: discovery
+description: "Fast and multi-purpose DNS toolkit for DNS resolution and validation"
+
+execution:
+  input_type: domain
+  batch_input: true
+  batch_flag: "-l"
+  chunk_size: 200
+  timeout_seconds: 1800
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-json"
+        - "-silent"
+        - "-a"
+        - "-resp"
+        - "-retry"
+        - "3"
+    quick:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-json"
+        - "-silent"
+        - "-a"
+        - "-retry"
+        - "1"
+
+output_parser:
+  type: jsonl
+  asset_field: host
+  asset_type: domain
+  finding_type: dns_resolution
+  severity: info
+  title_template: "DNS resolved: {{host}}"
+  detail_fields:
+    - a
+    - cname
+    - status_code
+    - ttl
+    - resolver
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4003
+  class_name: "DNS Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    src_endpoint.hostname: host
+    metadata.product.name: dnsx
+    finding.title: "{{title}}"

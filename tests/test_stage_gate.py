@@ -152,9 +152,14 @@ async def test_register_discovered_assets_discovery_stage():
     scan_run_id = uuid.uuid4()
     asset_id = uuid.uuid4()
 
-    mock_result = MagicMock()
-    mock_result.fetchall.return_value = [(asset_id, "sub.example.com", "domain")]
-    session.execute = AsyncMock(return_value=mock_result)
+    # First execute: domain assets from findings
+    domain_result = MagicMock()
+    domain_result.fetchall.return_value = [(asset_id, "sub.example.com", "domain")]
+    # Second execute: IP promotion query (no IPs in this test)
+    ip_result = MagicMock()
+    ip_result.fetchall.return_value = []
+    # Third execute: ScanTarget check (scalar_one_or_none returns None = not yet added)
+    session.execute = AsyncMock(side_effect=[domain_result, ip_result])
 
     with patch("src.stage_gate.add_scan_target", new_callable=AsyncMock) as mock_add:
         count = await register_discovered_assets(session, scan_run_id, "discovery")
