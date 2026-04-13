@@ -1,0 +1,203 @@
+{
+  "swarms": {
+    "swarm-1775211428580-eodsvr": {
+      "swarmId": "swarm-1775211428580-eodsvr",
+      "topology": "hierarchical",
+      "maxAgents": 8,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 8,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-03T10:17:08.580Z",
+      "updatedAt": "2026-04-03T10:17:08.580Z"
+    },
+    "swarm-1775484523949-bf840d": {
+      "swarmId": "swarm-1775484523949-bf840d",
+      "topology": "hierarchical",
+      "maxAgents": 15,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 15,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-06T14:08:43.949Z",
+      "updatedAt": "2026-04-06T14:08:43.949Z"
+    },
+    "swarm-1775485307168-blfh4m": {
+      "swarmId": "swarm-1775485307168-blfh4m",
+      "topology": "hierarchical-mesh",
+      "maxAgents": 15,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical-mesh",
+        "maxAgents": 15,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-06T14:21:47.168Z",
+      "updatedAt": "2026-04-06T14:21:47.168Z"
+    },
+    "swarm-1775716954229-rxihek": {
+      "swarmId": "swarm-1775716954229-rxihek",
+      "topology": "hierarchical",
+      "maxAgents": 8,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 8,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-09T06:42:34.229Z",
+      "updatedAt": "2026-04-09T06:42:34.229Z"
+    },
+    "swarm-1775716965192-pz7p3e": {
+      "swarmId": "swarm-1775716965192-pz7p3e",
+      "topology": "hierarchical-mesh",
+      "maxAgents": 15,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical-mesh",
+        "maxAgents": 15,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-09T06:42:45.192Z",
+      "updatedAt": "2026-04-09T06:42:45.192Z"
+    },
+    "swarm-1775716975958-5g1oz0": {
+      "swarmId": "swarm-1775716975958-5g1oz0",
+      "topology": "hierarchical",
+      "maxAgents": 8,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 8,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-09T06:42:55.958Z",
+      "updatedAt": "2026-04-09T06:42:55.958Z"
+    },
+    "swarm-1775717090842-4iojnz": {
+      "swarmId": "swarm-1775717090842-4iojnz",
+      "topology": "hierarchical",
+      "maxAgents": 8,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 8,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-09T06:44:50.842Z",
+      "updatedAt": "2026-04-09T06:44:50.842Z"
+    },
+    "swarm-1775747575663-5pdlaf": {
+      "swarmId": "swarm-1775747575663-5pdlaf",
+      "topology": "hierarchical",
+      "maxAgents": 8,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 8,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-09T15:12:55.663Z",
+      "updatedAt": "2026-04-09T15:12:55.663Z"
+    },
+    "swarm-1776059256456-7p5jl2": {
+      "swarmId": "swarm-1776059256456-7p5jl2",
+      "topology": "hierarchical",
+      "maxAgents": 6,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 6,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-13T05:47:36.456Z",
+      "updatedAt": "2026-04-13T05:47:36.456Z"
+    },
+    "swarm-1776059496672-a07l9y": {
+      "swarmId": "swarm-1776059496672-a07l9y",
+      "topology": "hierarchical",
+      "maxAgents": 6,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 6,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-13T05:51:36.672Z",
+      "updatedAt": "2026-04-13T05:51:36.672Z"
+    },
+    "swarm-1776070992164-pdbzmd": {
+      "swarmId": "swarm-1776070992164-pdbzmd",
+      "topology": "hierarchical",
+      "maxAgents": 6,
+      "status": "running",
+      "agents": [],
+      "tasks": [],
+      "config": {
+        "topology": "hierarchical",
+        "maxAgents": 6,
+        "strategy": "specialized",
+        "communicationProtocol": "message-bus",
+        "autoScaling": true,
+        "consensusMechanism": "majority"
+      },
+      "createdAt": "2026-04-13T09:03:12.164Z",
+      "updatedAt": "2026-04-13T09:03:12.164Z"
+    }
+  },
+  "version": "3.0.0"
+}

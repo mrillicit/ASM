@@ -1,0 +1,67 @@
+# Tool Descriptor Schema v1
+name: nmap
+version: "7.94"
+enabled: false
+tier: 1
+stage: enumeration
+description: "Network port scanner and service enumeration"
+
+execution:
+  input_type: ip
+  batch_input: true
+  batch_flag: "-iL"
+  chunk_size: 50
+  timeout_seconds: 7200
+  output_format: xml
+  mode_profiles:
+    full:
+      args:
+        - "-iL"
+        - "{{targets_file}}"
+        - "-sV"
+        - "-sC"
+        - "-O"
+        - "--open"
+        - "-oX"
+        - "-"
+    quick:
+      args:
+        - "-iL"
+        - "{{targets_file}}"
+        - "-F"
+        - "--open"
+        - "-oX"
+        - "-"
+
+output_parser:
+  type: xml
+  asset_field: address
+  asset_type: ip
+  finding_type: open_port
+  severity: info
+  title_template: "Open port on {{address}}: {{portid}}/{{protocol}}"
+  detail_fields:
+    - portid
+    - protocol
+    - state
+    - service_name
+    - product
+    - version
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4001
+  class_name: "Network Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    dst_endpoint.ip: "address"
+    dst_endpoint.port: "portid"
+    metadata.product.name: "nmap"
+    finding.title: "{{title}}"

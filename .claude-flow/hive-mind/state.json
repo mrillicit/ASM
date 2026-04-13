@@ -1,0 +1,95 @@
+{
+  "initialized": true,
+  "topology": "hierarchical",
+  "workers": [
+    "hive-worker-1775212418884-oz6t",
+    "hive-worker-1775213179121-68e3",
+    "asm-1775638824135-i7zr",
+    "asm-1775638824135-bwhg",
+    "asm-1775638824135-5bcy",
+    "asm-1775638824135-1kbd"
+  ],
+  "consensus": {
+    "pending": [],
+    "history": []
+  },
+  "sharedMemory": {
+    "asm-project-context": {
+      "workdir": "/Users/modi/Documents/planning-asm/code",
+      "milestone": "M1",
+      "goal": "Skeleton + DB + Subfinder only, no API. Prove pipeline core works.",
+      "dirs_to_create": [
+        "src",
+        "tests",
+        "config",
+        "scripts",
+        "worker",
+        "tools",
+        "migrations/versions"
+      ],
+      "files": {
+        "src/models.py": "SQLAlchemy async models: Asset, ScanRun, ScanTarget, ToolExecution, Finding, ToolRegistry with all columns from schema",
+        "src/database.py": "Async engine + session factory, DATABASE_URL from env",
+        "src/repositories.py": "Async repo layer: upsert_asset, create_scan_run, upsert_finding with fingerprint dedup and confidence scoring",
+        "src/tool_loader.py": "Hardcoded Subfinder descriptor (no YAML yet - M2). Returns same dict shape YAML loader will use.",
+        "src/tool_executor.py": "asyncio subprocess runner for subfinder, writes targets file, streams stdout JSONL",
+        "src/normalizer.py": "Parses subfinder JSONL output, calls upsert_finding for each host",
+        "src/engine.py": "Orchestrates single-stage single-tool scan: create_scan_run -> tool_executor -> normalizer",
+        "scripts/run_scan.py": "CLI entrypoint: takes --target domain and triggers a scan",
+        "worker/Dockerfile": "Installs subfinder only for M1",
+        "docker-compose.yml": "api + db + redis + worker services",
+        "migrations/env.py": "Alembic async env.py",
+        "migrations/versions/0001_initial.py": "Initial schema migration with downgrade()",
+        "requirements.txt": "fastapi, sqlalchemy[asyncio], asyncpg, alembic, aiofiles, pydantic"
+      },
+      "schema": {
+        "assets": "id uuid pk, type varchar(50), value text unique, tags jsonb, created_at, updated_at",
+        "scan_runs": "id uuid pk, status varchar(20) default pending, mode varchar(10) default full, config jsonb, started_at, finished_at, created_at",
+        "scan_targets": "scan_run_id + asset_id composite pk, origin varchar(20) default seed",
+        "tool_executions": "id uuid pk, scan_run_id fk, tool_name, stage, tier int default 1, chunk_index int default 0, chunk_total int default 1, status, raw_output jsonb, error_msg, started_at, finished_at",
+        "findings": "id uuid pk, asset_id fk, scan_run_id fk, tool_name, finding_type, severity, title, detail jsonb, ocsf jsonb, fingerprint text, source_count int default 1, confidence varchar(10) default low, sources jsonb, first_seen, last_seen, UNIQUE(asset_id, fingerprint)",
+        "tool_registry": "id uuid pk, name unique, stage, version, enabled bool, config jsonb"
+      },
+      "key_rules": [
+        "fingerprint = sha256(tool_name:asset_value:finding_type) - no scan_run_id so dedup works across scans",
+        "confidence: 1 source=low, 2-3=medium, 4+=high",
+        "files under 500 lines",
+        "async SQLAlchemy throughout",
+        "no tool names hardcoded in engine/normalizer core"
+      ]
+    },
+    "broadcasts": [
+      {
+        "messageId": "msg-1775639001461-wnbzei",
+        "message": "All agents: ASM M1 implementation in progress. asm-models-agent owns src/models.py + database.py + repositories.py + tool_loader.py. asm-pipeline-agent owns src/tool_executor.py + normalizer.py + engine.py. asm-infra-agent owns requirements.txt + docker-compose.yml + worker/Dockerfile + migrations/ + scripts/run_scan.py. No file overlap. Coordinate via hive memory key 'asm-project-context'. Write all files to /Users/modi/Documents/planning-asm/code/.",
+        "priority": "critical",
+        "fromId": "asm-queen",
+        "timestamp": "2026-04-08T09:03:21.461Z"
+      },
+      {
+        "messageId": "msg-1775717646422-dpjerc",
+        "message": "New mission: (1) E2E track: run live scan against brokencrystals.com using existing M1 pipeline with subfinder mock/stub. (2) M2 track: implement YAML plugin loader replacing tool_loader.py hardcoded config, add Nmap tool descriptor. Both tracks run in parallel now.",
+        "priority": "critical",
+        "fromId": "asm-queen",
+        "timestamp": "2026-04-09T06:54:06.422Z"
+      }
+    ],
+    "asm-remaining-tasks": {
+      "workdir": "/Users/modi/Documents/planning-asm/code",
+      "files": {
+        "tests/conftest.py": "fixtures: async_session AsyncMock, sample_descriptor subfinder dict, sample_targets list, pytest_configure asyncio_mode=auto",
+        "tests/test_repositories.py": "build_fingerprint stable test, confidence 1=low/2-3=medium/4+=high tests, upsert_finding dedup mock tests",
+        "tests/test_normalizer.py": "normalize_output: skip non-JSON, extract asset, save findings, skip empty, render title",
+        "tests/test_engine.py": "run_scan: summary dict, empty raises ValueError, completes, tool error continues, calls sync_tool_registry",
+        "tools/subfinder.yaml": "YAML matching tool_loader._subfinder() exactly"
+      }
+    }
+  },
+  "createdAt": "2026-04-08T09:00:12.146Z",
+  "updatedAt": "2026-04-09T06:54:06.422Z",
+  "queen": {
+    "agentId": "asm-queen",
+    "electedAt": "2026-04-08T09:00:12.147Z",
+    "term": 1
+  }
+}

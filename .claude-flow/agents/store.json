@@ -1,0 +1,243 @@
+{
+  "agents": {
+    "asm-models-agent": {
+      "agentId": "asm-models-agent",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-08T09:34:37.190Z",
+      "domain": "asm-platform",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-pipeline-agent": {
+      "agentId": "asm-pipeline-agent",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-08T09:34:45.023Z",
+      "domain": "asm-platform",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-infra-agent": {
+      "agentId": "asm-infra-agent",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-08T09:34:53.278Z",
+      "domain": "asm-platform",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-tests-conftest": {
+      "agentId": "asm-tests-conftest",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:46:13.684Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-tests-repos": {
+      "agentId": "asm-tests-repos",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:46:23.945Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-tests-normalizer": {
+      "agentId": "asm-tests-normalizer",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:46:36.872Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-tests-engine": {
+      "agentId": "asm-tests-engine",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:46:54.451Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-e2e-agent": {
+      "agentId": "asm-e2e-agent",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:54:11.999Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-m2-agent": {
+      "agentId": "asm-m2-agent",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:54:18.192Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-m3-agent": {
+      "agentId": "asm-m3-agent",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:57:02.666Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "asm-e2e-bc-agent": {
+      "agentId": "asm-e2e-bc-agent",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-09T06:57:04.057Z",
+      "domain": "asm",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-logic-reviewer": {
+      "agentId": "agent-logic-reviewer",
+      "agentType": "reviewer",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:47:41.734Z",
+      "domain": "code-review",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-test-validator": {
+      "agentId": "agent-test-validator",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:47:44.233Z",
+      "domain": "testing",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-security-reviewer": {
+      "agentId": "agent-security-reviewer",
+      "agentType": "security-architect",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:47:47.343Z",
+      "domain": "security",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-coder-repositories": {
+      "agentId": "agent-coder-repositories",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:51:39.842Z",
+      "domain": "backend",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-coder-normalizer": {
+      "agentId": "agent-coder-normalizer",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:51:41.303Z",
+      "domain": "backend",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    },
+    "agent-coder-tests": {
+      "agentId": "agent-coder-tests",
+      "agentType": "tester",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "model": "sonnet"
+      },
+      "createdAt": "2026-04-13T05:51:42.158Z",
+      "domain": "testing",
+      "model": "sonnet",
+      "modelRoutedBy": "explicit"
+    }
+  },
+  "version": "3.0.0"
+}

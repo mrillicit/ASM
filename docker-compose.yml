@@ -1,0 +1,105 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: asm
+      POSTGRES_USER: asm
+      POSTGRES_PASSWORD: asm
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U asm -d asm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "6379:6379"
+
+  migrate:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://asm:asm@db:5432/asm
+    depends_on:
+      db:
+        condition: service_healthy
+    command: alembic upgrade head
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://asm:asm@db:5432/asm
+      API_KEY: ${API_KEY:-changeme}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./src:/app/src
+      - ./tools:/app/tools
+      - exports:/exports
+    restart: unless-stopped
+    command: uvicorn src.api:app --host 0.0.0.0 --port 8000
+
+  worker-tier1:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://asm:asm@db:5432/asm
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+      - ./tools:/app/tools
+      - exports:/exports
+      # WARNING: Docker socket mount gives this container host-level access.
+      # Required for Tier 2 on-demand container lifecycle management.
+      # Do not expose the API service to untrusted networks.
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    command: python -m arq src.queue.tasks.WorkerSettings
+    deploy:
+      replicas: 4
+
+  dashboard:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./dashboard:/app
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_API_KEY: ${API_KEY:-changeme}
+    ports:
+      - "3000:3000"
+    command: sh -c "echo VITE_API_URL=$$VITE_API_URL > .env && echo VITE_API_KEY=$$VITE_API_KEY >> .env && npm install && npm run dev -- --host 0.0.0.0 --port 3000"
+    depends_on:
+      - api
+
+volumes:
+  pg_data:
+  exports:

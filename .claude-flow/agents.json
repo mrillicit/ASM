@@ -1,0 +1,82 @@
+{
+  "agents": {
+    "hive-worker-1775212418884-oz6t": {
+      "agentId": "hive-worker-1775212418884-oz6t",
+      "agentType": "worker",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "worker",
+        "hiveRole": "worker"
+      },
+      "createdAt": "2026-04-03T10:33:38.884Z",
+      "domain": "hive-mind"
+    },
+    "hive-worker-1775213179121-68e3": {
+      "agentId": "hive-worker-1775213179121-68e3",
+      "agentType": "worker",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "worker",
+        "hiveRole": "worker"
+      },
+      "createdAt": "2026-04-03T10:46:19.121Z",
+      "domain": "hive-mind"
+    },
+    "asm-1775638824135-i7zr": {
+      "agentId": "asm-1775638824135-i7zr",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "specialist",
+        "hiveRole": "specialist"
+      },
+      "createdAt": "2026-04-08T09:00:24.135Z",
+      "domain": "hive-mind"
+    },
+    "asm-1775638824135-bwhg": {
+      "agentId": "asm-1775638824135-bwhg",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "specialist",
+        "hiveRole": "specialist"
+      },
+      "createdAt": "2026-04-08T09:00:24.135Z",
+      "domain": "hive-mind"
+    },
+    "asm-1775638824135-5bcy": {
+      "agentId": "asm-1775638824135-5bcy",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "specialist",
+        "hiveRole": "specialist"
+      },
+      "createdAt": "2026-04-08T09:00:24.135Z",
+      "domain": "hive-mind"
+    },
+    "asm-1775638824135-1kbd": {
+      "agentId": "asm-1775638824135-1kbd",
+      "agentType": "coder",
+      "status": "idle",
+      "health": 1,
+      "taskCount": 0,
+      "config": {
+        "role": "specialist",
+        "hiveRole": "specialist"
+      },
+      "createdAt": "2026-04-08T09:00:24.135Z",
+      "domain": "hive-mind"
+    }
+  }
+}

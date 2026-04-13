@@ -1,0 +1,71 @@
+# Tool Descriptor Schema v1 — Nuclei vulnerability scanner
+name: nuclei
+version: "3.6.0"
+enabled: true
+tier: 1
+stage: vuln_scan
+description: "Fast and customisable vulnerability scanner using templates"
+
+execution:
+  input_type: url
+  batch_input: true
+  batch_flag: "-l"
+  chunk_size: 100
+  timeout_seconds: 7200
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-severity"
+        - "low,medium,high,critical"
+        - "-jsonl"
+        - "-silent"
+        - "-nc"
+        - "-ot"
+    quick:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-severity"
+        - "medium,high,critical"
+        - "-jsonl"
+        - "-silent"
+        - "-nc"
+        - "-ot"
+        - "-timeout"
+        - "5"
+
+output_parser:
+  type: jsonl
+  asset_field: host
+  asset_type: url
+  finding_type: vulnerability
+  severity: medium
+  title_template: "[{{severity}}] {{name}} on {{host}}"
+  detail_fields:
+    - template-id
+    - matcher-name
+    - type
+    - curl-command
+    - extracted-results
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 2
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    finding.uid: template-id
+    src_endpoint.hostname: host
+    metadata.product.name: nuclei
+    vulnerability.desc: "info.description"

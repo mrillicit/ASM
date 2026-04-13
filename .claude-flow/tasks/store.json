@@ -1,0 +1,154 @@
+{
+  "tasks": {
+    "task-1775484739953-qa0t6v": {
+      "taskId": "task-1775484739953-qa0t6v",
+      "type": "implementation",
+      "description": "we need to build the code for the architecture docs present in the current ",
+      "priority": "high",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [],
+      "tags": [],
+      "createdAt": "2026-04-06T14:12:19.953Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1775638845830-0k3h0e": {
+      "taskId": "task-1775638845830-0k3h0e",
+      "type": "feature",
+      "description": "Create ASM M1 project structure: directories src/, tests/, config/, scripts/, worker/ and core files",
+      "priority": "critical",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "asm-1775638824135-i7zr"
+      ],
+      "tags": [
+        "asm",
+        "m1",
+        "scaffold"
+      ],
+      "createdAt": "2026-04-08T09:00:45.830Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1775638846012-77ed7u": {
+      "taskId": "task-1775638846012-77ed7u",
+      "type": "feature",
+      "description": "Create SQLAlchemy models: Asset, ScanRun, ScanTarget, ToolExecution, Finding with all columns from architecture plan",
+      "priority": "critical",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "asm-1775638824135-bwhg"
+      ],
+      "tags": [
+        "asm",
+        "m1",
+        "models"
+      ],
+      "createdAt": "2026-04-08T09:00:46.012Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1775638846158-dx4we0": {
+      "taskId": "task-1775638846158-dx4we0",
+      "type": "feature",
+      "description": "Create tool_executor.py, normalizer.py, engine.py for Subfinder pipeline core",
+      "priority": "critical",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "asm-1775638824135-5bcy"
+      ],
+      "tags": [
+        "asm",
+        "m1",
+        "pipeline"
+      ],
+      "createdAt": "2026-04-08T09:00:46.158Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1775638846303-ei9k1w": {
+      "taskId": "task-1775638846303-ei9k1w",
+      "type": "feature",
+      "description": "Create Docker Compose, worker Dockerfile, Alembic migration, requirements.txt, and scripts/run_scan.py",
+      "priority": "critical",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "asm-1775638824135-1kbd"
+      ],
+      "tags": [
+        "asm",
+        "m1",
+        "infra"
+      ],
+      "createdAt": "2026-04-08T09:00:46.303Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1776059271270-arknqi": {
+      "taskId": "task-1776059271270-arknqi",
+      "type": "research",
+      "description": "Logic review: validate fix for build_fingerprint extra discriminator + severity passthrough in normalizer.py/repositories.py",
+      "priority": "high",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "agent-logic-reviewer"
+      ],
+      "tags": [
+        "fingerprint",
+        "dedup",
+        "normalizer",
+        "fix-validation"
+      ],
+      "createdAt": "2026-04-13T05:47:51.270Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1776059272407-fh9y02": {
+      "taskId": "task-1776059272407-fh9y02",
+      "type": "research",
+      "description": "Test coverage review: existing tests that will break + new tests needed for fingerprint discriminator fix",
+      "priority": "high",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "agent-test-validator"
+      ],
+      "tags": [
+        "tests",
+        "normalizer",
+        "repositories",
+        "fingerprint"
+      ],
+      "createdAt": "2026-04-13T05:47:52.407Z",
+      "startedAt": null,
+      "completedAt": null
+    },
+    "task-1776059273526-ks25lk": {
+      "taskId": "task-1776059273526-ks25lk",
+      "type": "research",
+      "description": "Security review: false negative/positive risk of using template-id+matched-at as fingerprint discriminator",
+      "priority": "high",
+      "status": "pending",
+      "progress": 0,
+      "assignedTo": [
+        "agent-security-reviewer"
+      ],
+      "tags": [
+        "security",
+        "dedup",
+        "nuclei",
+        "fingerprint"
+      ],
+      "createdAt": "2026-04-13T05:47:53.526Z",
+      "startedAt": null,
+      "completedAt": null
+    }
+  },
+  "version": "3.0.0"
+}
