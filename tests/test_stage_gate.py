@@ -108,11 +108,18 @@ async def test_collect_assets_enumeration_returns_domains():
     scan_run_id = uuid.uuid4()
 
     mock_result = MagicMock()
-    mock_result.fetchall.return_value = [("api.example.com",), ("www.example.com",)]
+    mock_result.fetchall.return_value = [
+        ("api.example.com", "domain"),
+        ("www.example.com", "domain"),
+        ("http://www.example.com", "url"),
+    ]
     session.execute = AsyncMock(return_value=mock_result)
 
     targets = await collect_assets_for_stage(session, scan_run_id, "enumeration")
     assert "api.example.com" in targets
+    # domains promoted to http:// URLs for URL-input tools
+    assert "http://api.example.com" in targets
+    assert "http://www.example.com" in targets
 
 
 @pytest.mark.asyncio

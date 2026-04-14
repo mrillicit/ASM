@@ -56,14 +56,28 @@ async def collect_assets_for_stage(
         return [row[0] for row in result.fetchall()]
 
     if stage == "enumeration":
-        # Use all domain, ip, and url assets linked to this scan (seed + discovered)
+        # Use all domain, ip, and url assets linked to this scan (seed + discovered).
+        # Bare domains are promoted to http:// URLs so URL-input tools (katana,
+        # feroxbuster, gowitness, pd-httpx) receive crawlable targets.
         result = await session.execute(
-            select(Asset.value)
+            select(Asset.value, Asset.type)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
             .where(Asset.type.in_(["domain", "ip", "url"]))
         )
-        return [row[0] for row in result.fetchall()]
+        targets = []
+        seen = set()
+        for value, asset_type in result.fetchall():
+            if value not in seen:
+                seen.add(value)
+                targets.append(value)
+            if asset_type == "domain":
+                # Promote domain to http:// URL so URL-input tools crawl correctly
+                http_url = f"http://{value}"
+                if http_url not in seen:
+                    seen.add(http_url)
+                    targets.append(http_url)
+        return targets
 
     if stage == "vuln_scan":
         # Use discovered domains formatted as URLs (http:// prefix for nuclei)
@@ -101,6 +115,12 @@ async def register_discovered_assets(
 
     asset_type = STAGE_ASSET_FEED[stage]["produces"]
 
+    # For enumeration, also promote url-type assets (katana crawled endpoints)
+    # so vuln_scan tools (nuclei) receive the full crawled surface.
+    asset_types = [asset_type]
+    if stage == "enumeration":
+        asset_types = [asset_type, "url"]
+
     # Get all assets from findings in this stage that aren't already scan_targets
     result = await session.execute(text("""
         SELECT DISTINCT a.id, a.value, a.type
@@ -110,12 +130,12 @@ async def register_discovered_assets(
             AND te.tool_name = f.tool_name
         WHERE f.scan_run_id = :scan_run_id
           AND te.stage = :stage
-          AND a.type = :asset_type
+          AND a.type = ANY(:asset_types)
           AND a.id NOT IN (
               SELECT asset_id FROM scan_targets
               WHERE scan_run_id = :scan_run_id
           )
-    """), {"scan_run_id": scan_run_id, "stage": stage, "asset_type": asset_type})
+    """), {"scan_run_id": scan_run_id, "stage": stage, "asset_types": asset_types})
 
     rows = result.fetchall()
     count = 0
