@@ -214,9 +214,7 @@ async def test_list_findings_no_filter(client):
     mock_ctx = MagicMock()
     mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock(
         execute=AsyncMock(
-            return_value=MagicMock(
-                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[f])))
-            )
+            return_value=MagicMock(all=MagicMock(return_value=[(f, "test.example.com", "domain")]))
         )
     ))
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
@@ -229,6 +227,7 @@ async def test_list_findings_no_filter(client):
     assert data["count"] == 1
     assert "asset_id" in data["findings"][0]
     assert "scan_run_id" in data["findings"][0]
+    assert data["findings"][0]["asset_value"] == "test.example.com"
 
 
 async def test_list_findings_severity_filter(client):
@@ -236,9 +235,7 @@ async def test_list_findings_severity_filter(client):
     mock_ctx = MagicMock()
     mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock(
         execute=AsyncMock(
-            return_value=MagicMock(
-                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[f])))
-            )
+            return_value=MagicMock(all=MagicMock(return_value=[(f, "test.example.com", "domain")]))
         )
     ))
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
@@ -255,9 +252,7 @@ async def test_list_findings_tool_filter(client):
     mock_ctx = MagicMock()
     mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock(
         execute=AsyncMock(
-            return_value=MagicMock(
-                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[f])))
-            )
+            return_value=MagicMock(all=MagicMock(return_value=[(f, "test.example.com", "domain")]))
         )
     ))
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
@@ -275,9 +270,7 @@ async def test_list_findings_asset_filter(client):
     mock_ctx = MagicMock()
     mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock(
         execute=AsyncMock(
-            return_value=MagicMock(
-                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[f])))
-            )
+            return_value=MagicMock(all=MagicMock(return_value=[(f, "test.example.com", "domain")]))
         )
     ))
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
@@ -309,9 +302,7 @@ async def test_list_findings_empty(client):
     mock_ctx = MagicMock()
     mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock(
         execute=AsyncMock(
-            return_value=MagicMock(
-                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[])))
-            )
+            return_value=MagicMock(all=MagicMock(return_value=[]))
         )
     ))
     mock_ctx.__aexit__ = AsyncMock(return_value=False)

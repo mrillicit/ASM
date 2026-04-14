@@ -11,7 +11,7 @@ The ASM platform continuously discovers and tracks your organisation's external 
 - Docker and Docker Compose
 - Python 3.12 + pytest (for running tests only — **not** needed to run the platform)
 
-All tools (subfinder, nmap, nuclei) run **inside Docker** — nothing needs to be installed on your host machine.
+All tools (subfinder, dnsx, pd-httpx, naabu, katana, nmap, gowitness, feroxbuster, nuclei) run **inside Docker** — nothing needs to be installed on your host machine.
 
 ---
 
@@ -93,7 +93,7 @@ Then `docker compose up -d` picks it up automatically. The dashboard will also u
 | `redis` | 6379 | Redis 7 task queue |
 | `migrate` | — | One-shot Alembic migration runner |
 | `api` | 8000 | FastAPI REST API |
-| `worker-tier1` | — | ARQ worker pool (4 replicas), executes scan tasks |
+| `worker-tier1` | — | ARQ worker pool (4 replicas), executes scan tasks with 9 integrated tools |
 | `dashboard` | 3000 | React + Vite web UI |
 
 ### How scans execute
@@ -285,6 +285,18 @@ curl -s "http://localhost:8000/findings?tool=nuclei" \
   -H "X-API-Key: your-secret-key" | jq
 ```
 
+### Filter by domain (substring match)
+
+```bash
+# All findings where the asset value contains "api.example.com"
+curl -s "http://localhost:8000/findings?domain=api.example.com" \
+  -H "X-API-Key: your-secret-key" | jq
+
+# Works on scan-specific findings too
+curl -s "http://localhost:8000/scans/$SCAN_ID/findings?domain=example.com" \
+  -H "X-API-Key: your-secret-key" | jq
+```
+
 ### Filter by asset UUID
 
 ```bash
@@ -390,11 +402,17 @@ curl -s "http://localhost:8000/tools" \
 
 ```json
 {
-  "count": 3,
+  "count": 9,
   "tools": [
-    {"name": "nmap",      "stage": "enumeration", "version": "7.94", "enabled": true},
-    {"name": "nuclei",    "stage": "vuln_scan",   "version": "3.2.4", "enabled": true},
-    {"name": "subfinder", "stage": "discovery",   "version": "2.6.3", "enabled": true}
+    {"name": "dnsx",        "stage": "discovery",    "version": "1.2.1",  "enabled": true},
+    {"name": "subfinder",   "stage": "discovery",    "version": "2.6.3",  "enabled": true},
+    {"name": "feroxbuster", "stage": "enumeration",  "version": "2.13.1", "enabled": true},
+    {"name": "gowitness",   "stage": "enumeration",  "version": "3.0.5",  "enabled": true},
+    {"name": "katana",      "stage": "enumeration",  "version": "1.5.0",  "enabled": true},
+    {"name": "naabu",       "stage": "enumeration",  "version": "2.3.7",  "enabled": true},
+    {"name": "nmap",        "stage": "enumeration",  "version": "7.94",   "enabled": true},
+    {"name": "pd-httpx",    "stage": "enumeration",  "version": "1.x",    "enabled": true},
+    {"name": "nuclei",      "stage": "vuln_scan",    "version": "3.6.0",  "enabled": true}
   ]
 }
 ```
@@ -433,8 +451,8 @@ The web dashboard at `http://localhost:3000` provides a UI for all core operatio
 |------|--------------|
 | **Dashboard** | Asset count, finding count, API status (UP/DOWN), quick action buttons |
 | **Scans** | Trigger new scans (targets, mode, stage checkboxes); shows scan ID + warnings on submit |
-| **Scan Detail** | Scan metadata (status, timing, config), findings table with severity badges; auto-refreshes every 5s while running |
-| **Findings** | All findings across all scans; filter by severity and tool; paginated |
+| **Scan Detail** | 3 tabs: **Tools** (per-stage breakdown with status, duration, findings count, "View →" button), **Findings** (tool + severity + domain filters), **Targets** (seed vs discovered); auto-refreshes every 5s |
+| **Findings** | All findings across all scans; filter by severity, tool, and domain (substring match); paginated |
 | **Tools** | Tool registry table with Enable/Disable toggle buttons |
 
 The dashboard reads `VITE_API_URL` and `VITE_API_KEY` from environment variables injected at container startup.
@@ -464,7 +482,7 @@ python3 -m pytest tests/test_m8.py -v
 python3 -m pytest tests/ -v --tb=short
 ```
 
-Expected: **126 tests, 0 failures**
+Expected: **136 tests, 0 failures**
 
 Test files:
 | File | What it covers |
@@ -502,8 +520,10 @@ Missing or wrong key → `401 Unauthorized`
 | `GET` | `/health` | No | Liveness check |
 | `POST` | `/scans` | Yes | Trigger a new scan (async via Redis queue) |
 | `GET` | `/scans/{id}` | Yes | Scan status + finding count |
-| `GET` | `/scans/{id}/findings` | Yes | Paginated findings for one scan run |
-| `GET` | `/findings` | Yes | All findings with optional filters |
+| `GET` | `/scans/{id}/findings` | Yes | Paginated findings (`?tool=&severity=&domain=`) |
+| `GET` | `/scans/{id}/targets` | Yes | Seed + discovered assets for a scan run |
+| `GET` | `/scans/{id}/tool_summary` | Yes | Per-tool stats: status, duration, findings count |
+| `GET` | `/findings` | Yes | All findings (`?severity=&tool=&domain=&asset=`) |
 | `GET` | `/assets` | Yes | Paginated asset list |
 | `POST` | `/assets` | Yes | Pre-seed asset inventory |
 | `GET` | `/assets/{id}/findings` | Yes | All findings for one asset |
@@ -529,14 +549,18 @@ Validation errors return `422 Unprocessable Entity`.
 | `offset` | 0 | Pagination offset |
 | `severity` | — | Filter: `info` \| `low` \| `medium` \| `high` \| `critical` |
 | `tool` | — | Filter by tool name, e.g. `nuclei` |
+| `domain` | — | Substring filter on asset value, e.g. `example.com` |
 | `asset` | — | Filter by asset UUID |
 
 ### GET /scans/{id}/findings — query params
 
-| Param | Default | Max |
-|-------|---------|-----|
+| Param | Default | Max / Notes |
+|-------|---------|-------------|
 | `limit` | 50 | 500 |
 | `offset` | 0 | — |
+| `tool` | — | Filter by tool name |
+| `severity` | — | Filter by severity |
+| `domain` | — | Substring filter on asset value |
 
 ### GET /assets — query params
 

@@ -16,6 +16,8 @@ export const api = {
   getScan: (id) => req(`/scans/${id}`),
   triggerScan: (body) => req("/scans", { method: "POST", body: JSON.stringify(body) }),
   getScanFindings: (id, params = "") => req(`/scans/${id}/findings${params}`),
+  getScanTargets: (id) => req(`/scans/${id}/targets`),
+  getScanToolSummary: (id) => req(`/scans/${id}/tool_summary`),
   // Assets
   listAssets: (params = "") => req(`/assets${params}`),
   seedAssets: (body) => req("/assets", { method: "POST", body: JSON.stringify(body) }),

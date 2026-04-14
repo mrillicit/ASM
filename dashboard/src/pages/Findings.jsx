@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 
 const SEVERITIES = ["", "critical", "high", "medium", "low", "info"];
-const TOOLS = ["", "subfinder", "nmap", "nuclei"];
+const TOOLS = ["", "subfinder", "dnsx", "pd-httpx", "naabu", "katana", "nmap", "gowitness", "feroxbuster", "nuclei"];
 
 function severityBadge(s) {
   if (!s) return <span className="badge badge-info">info</span>;
@@ -16,22 +16,24 @@ export default function Findings() {
   const [loading, setLoading] = useState(false);
   const [severity, setSeverity] = useState("");
   const [tool, setTool] = useState("");
+  const [domain, setDomain] = useState("");
   const [offset, setOffset] = useState(0);
   const LIMIT = 50;
 
-  async function load(sev, t, off) {
+  async function load(sev, t, dom, off) {
     setLoading(true);
     setErr(null);
     try {
       const params = new URLSearchParams();
       if (sev) params.set("severity", sev);
       if (t) params.set("tool", t);
+      if (dom) params.set("domain", dom);
       params.set("limit", LIMIT);
       params.set("offset", off);
       const qs = params.toString() ? "?" + params.toString() : "";
       const data = await api.listFindings(qs);
       setFindings(data.findings || []);
-      setTotal(data.count || 0);
+      setTotal(data.total ?? data.count ?? 0);
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -39,10 +41,10 @@ export default function Findings() {
     }
   }
 
-  useEffect(() => { load(severity, tool, 0); setOffset(0); }, [severity, tool]);
+  useEffect(() => { load(severity, tool, domain, 0); setOffset(0); }, [severity, tool, domain]);
 
-  function prevPage() { const o = Math.max(0, offset - LIMIT); setOffset(o); load(severity, tool, o); }
-  function nextPage() { const o = offset + LIMIT; setOffset(o); load(severity, tool, o); }
+  function prevPage() { const o = Math.max(0, offset - LIMIT); setOffset(o); load(severity, tool, domain, o); }
+  function nextPage() { const o = offset + LIMIT; setOffset(o); load(severity, tool, domain, o); }
 
   return (
     <div>
@@ -61,6 +63,16 @@ export default function Findings() {
           <select value={tool} onChange={(e) => setTool(e.target.value)}>
             {TOOLS.map((t) => <option key={t} value={t}>{t || "All"}</option>)}
           </select>
+        </div>
+        <div>
+          <label>Domain</label>
+          <input
+            type="text"
+            value={domain}
+            onChange={(e) => setDomain(e.target.value)}
+            placeholder="e.g. example.com"
+            style={{ background: "#1a1d27", border: "1px solid #2d3148", borderRadius: 6, color: "#e2e8f0", padding: "6px 10px", fontSize: 14, width: 180 }}
+          />
         </div>
         <div style={{ alignSelf: "flex-end", color: "#64748b", fontSize: 13 }}>
           {total} finding{total !== 1 ? "s" : ""}
@@ -94,7 +106,7 @@ export default function Findings() {
                   <td>{f.tool_name}</td>
                   <td>{f.finding_type}</td>
                   <td style={{ maxWidth: 320, wordBreak: "break-word" }}>{f.title}</td>
-                  <td style={{ fontFamily: "monospace", fontSize: 12 }}>{f.asset_id?.slice(0, 8)}…</td>
+                  <td style={{ fontFamily: "monospace", fontSize: 12, maxWidth: 200, wordBreak: "break-all" }}>{f.asset_value || f.asset_id?.slice(0, 8) + "…"}</td>
                   <td>{f.confidence}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{f.last_seen ? new Date(f.last_seen).toLocaleDateString() : "—"}</td>
                 </tr>

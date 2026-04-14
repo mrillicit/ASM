@@ -10,7 +10,7 @@ from arq.connections import RedisSettings
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, field_validator
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .database import AsyncSessionLocal
@@ -198,36 +198,136 @@ async def get_scan(scan_run_id: str, session: AsyncSession = Depends(get_session
     }
 
 
-@app.get("/scans/{scan_run_id}/findings", dependencies=[Depends(require_api_key)])
-async def get_findings(
+@app.get("/scans/{scan_run_id}/targets", dependencies=[Depends(require_api_key)])
+async def get_scan_targets(
     scan_run_id: str,
     session: AsyncSession = Depends(get_session),
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
 ):
+    """Return all seed + discovered assets for this scan run."""
+    from .models import ScanTarget
     try:
         run_uuid = uuid.UUID(scan_run_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid scan_run_id")
 
     result = await session.execute(
-        select(Finding)
-        .where(Finding.scan_run_id == run_uuid)
-        .order_by(Finding.first_seen)
-        .limit(limit)
-        .offset(offset)
+        select(Asset, ScanTarget.origin)
+        .join(ScanTarget, ScanTarget.asset_id == Asset.id)
+        .where(ScanTarget.scan_run_id == run_uuid)
+        .order_by(ScanTarget.origin, Asset.type, Asset.value)
     )
-    findings = result.scalars().all()
+    rows = result.all()
+    return {
+        "scan_run_id": scan_run_id,
+        "count": len(rows),
+        "targets": [
+            {"id": str(a.id), "type": a.type, "value": a.value, "origin": origin}
+            for a, origin in rows
+        ],
+    }
+
+
+@app.get("/scans/{scan_run_id}/tool_summary", dependencies=[Depends(require_api_key)])
+async def get_scan_tool_summary(
+    scan_run_id: str,
+    session: AsyncSession = Depends(get_session),
+):
+    """Return per-tool execution stats and finding counts for a scan run."""
+    from .models import ToolExecution
+    try:
+        run_uuid = uuid.UUID(scan_run_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+
+    result = await session.execute(
+        text("""
+            SELECT te.tool_name, te.stage, te.status,
+                   EXTRACT(EPOCH FROM (te.finished_at - te.started_at))::int as duration_s,
+                   COUNT(f.id) as findings_count
+            FROM tool_executions te
+            LEFT JOIN findings f ON f.scan_run_id = te.scan_run_id
+                AND f.tool_name = te.tool_name
+            WHERE te.scan_run_id = :scan_run_id
+            GROUP BY te.tool_name, te.stage, te.status, te.started_at, te.finished_at
+            ORDER BY te.started_at
+        """),
+        {"scan_run_id": run_uuid},
+    )
+    rows = result.fetchall()
+    return {
+        "scan_run_id": scan_run_id,
+        "tools": [
+            {
+                "tool_name": r.tool_name,
+                "stage": r.stage,
+                "status": r.status,
+                "duration_s": r.duration_s,
+                "findings_count": r.findings_count,
+            }
+            for r in rows
+        ],
+    }
+
+
+@app.get("/scans/{scan_run_id}/findings", dependencies=[Depends(require_api_key)])
+async def get_findings(
+    scan_run_id: str,
+    session: AsyncSession = Depends(get_session),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    tool: str | None = Query(None),
+    severity: str | None = Query(None),
+    domain: str | None = Query(None),
+):
+    try:
+        run_uuid = uuid.UUID(scan_run_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+
+    query = (
+        select(Finding, Asset.value.label("asset_value"), Asset.type.label("asset_type"))
+        .join(Asset, Asset.id == Finding.asset_id)
+        .where(Finding.scan_run_id == run_uuid)
+        .order_by(Finding.tool_name, Finding.first_seen)
+    )
+    if tool:
+        query = query.where(Finding.tool_name == tool)
+    if severity:
+        query = query.where(Finding.severity == severity)
+    if domain:
+        query = query.where(Asset.value.ilike(f"%{domain}%"))
+
+    count_query = (
+        select(func.count())
+        .select_from(Finding)
+        .join(Asset, Asset.id == Finding.asset_id)
+        .where(Finding.scan_run_id == run_uuid)
+    )
+    if tool:
+        count_query = count_query.where(Finding.tool_name == tool)
+    if severity:
+        count_query = count_query.where(Finding.severity == severity)
+    if domain:
+        count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
+
+    total_result = await session.execute(count_query)
+    total = total_result.scalar()
+
+    result = await session.execute(query.limit(limit).offset(offset))
+    rows = result.all()
 
     return {
         "scan_run_id": scan_run_id,
         "limit": limit,
         "offset": offset,
-        "count": len(findings),
+        "count": len(rows),
+        "total": total,
         "findings": [
             {
                 "id": str(f.id),
                 "asset_id": str(f.asset_id),
+                "asset_value": asset_value,
+                "asset_type": asset_type,
                 "tool_name": f.tool_name,
                 "finding_type": f.finding_type,
                 "severity": f.severity,
@@ -239,7 +339,7 @@ async def get_findings(
                 "last_seen": f.last_seen.isoformat() if f.last_seen else None,
                 "detail": f.detail,
             }
-            for f in findings
+            for f, asset_value, asset_type in rows
         ],
     }
 
@@ -326,8 +426,15 @@ async def list_findings(
     severity: str | None = Query(None),
     tool: str | None = Query(None),
     asset: str | None = Query(None),
+    domain: str | None = Query(None),
 ):
-    query = select(Finding).order_by(Finding.first_seen).limit(limit).offset(offset)
+    query = (
+        select(Finding, Asset.value.label("asset_value"), Asset.type.label("asset_type"))
+        .join(Asset, Asset.id == Finding.asset_id)
+        .order_by(Finding.first_seen)
+        .limit(limit)
+        .offset(offset)
+    )
     if severity:
         query = query.where(Finding.severity == severity)
     if tool:
@@ -338,18 +445,45 @@ async def list_findings(
             query = query.where(Finding.asset_id == asset_uuid)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid asset UUID")
+    if domain:
+        query = query.where(Asset.value.ilike(f"%{domain}%"))
+
+    # Count query (same filters, no limit/offset)
+    count_query = (
+        select(func.count())
+        .select_from(Finding)
+        .join(Asset, Asset.id == Finding.asset_id)
+    )
+    if severity:
+        count_query = count_query.where(Finding.severity == severity)
+    if tool:
+        count_query = count_query.where(Finding.tool_name == tool)
+    if asset:
+        try:
+            asset_uuid_for_count = uuid.UUID(asset)
+            count_query = count_query.where(Finding.asset_id == asset_uuid_for_count)
+        except ValueError:
+            pass
+    if domain:
+        count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
+
+    total_result = await session.execute(count_query)
+    total = total_result.scalar()
 
     result = await session.execute(query)
-    findings = result.scalars().all()
+    rows = result.all()
 
     return {
         "limit": limit,
         "offset": offset,
-        "count": len(findings),
+        "count": len(rows),
+        "total": total,
         "findings": [
             {
                 "id": str(f.id),
                 "asset_id": str(f.asset_id),
+                "asset_value": asset_value,
+                "asset_type": asset_type,
                 "scan_run_id": str(f.scan_run_id),
                 "tool_name": f.tool_name,
                 "finding_type": f.finding_type,
@@ -362,7 +496,7 @@ async def list_findings(
                 "last_seen": f.last_seen.isoformat() if f.last_seen else None,
                 "detail": f.detail,
             }
-            for f in findings
+            for f, asset_value, asset_type in rows
         ],
     }
 

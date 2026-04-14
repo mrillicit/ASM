@@ -164,9 +164,12 @@ async def test_get_findings_returns_list(client, mock_session_ctx):
     fake_finding.last_seen = datetime.now(timezone.utc)
     fake_finding.detail = {}
 
-    execute_mock = AsyncMock(
-        return_value=MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[fake_finding]))))
-    )
+    # Endpoint now makes two execute calls: count query then data query
+    fake_row = (fake_finding, "test.example.com", "domain")
+    execute_mock = AsyncMock(side_effect=[
+        MagicMock(scalar=MagicMock(return_value=1)),           # count query
+        MagicMock(all=MagicMock(return_value=[fake_row])),     # data query
+    ])
     mock_session_ctx.__aenter__.return_value.execute = execute_mock
 
     with patch("src.api.AsyncSessionLocal", return_value=mock_session_ctx):
@@ -175,7 +178,9 @@ async def test_get_findings_returns_list(client, mock_session_ctx):
     assert resp.status_code == 200
     data = resp.json()
     assert data["count"] == 1
+    assert data["total"] == 1
     assert data["findings"][0]["tool_name"] == "subfinder"
+    assert data["findings"][0]["asset_value"] == "test.example.com"
 
 
 # ---------------------------------------------------------------------------

@@ -105,32 +105,56 @@ async def _run_tier1_single(
     execution_id: uuid.UUID,
     target: str,
 ) -> list[str]:
-    """Run a T1 tool once for a single target (batch_input: false)."""
-    args = [a.replace("{{target}}", target) for a in profile["args"]]
+    """Run a T1 tool once for a single target (batch_input: false).
+
+    Supports {{target}} and {{output_file}} placeholders. When {{output_file}}
+    is present in args the tool writes its output to a temp file instead of
+    stdout — the file is read back and deleted afterward (same pattern as T2).
+    """
+    uses_output_file = any("{{output_file}}" in a for a in profile["args"])
+
+    output_file: str | None = None
+    if uses_output_file:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as tf:
+            output_file = tf.name
+
+    args = [
+        a.replace("{{target}}", target)
+         .replace("{{output_file}}", output_file or "")
+        for a in profile["args"]
+    ]
     cmd = [tool_name] + args
     logger.info("Running %s (per-target): %s", tool_name, " ".join(cmd))
 
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.communicate()
-        logger.warning("%s timed out on %s after %ss", tool_name, target, timeout)
-        return []
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.communicate()
+            logger.warning("%s timed out on %s after %ss", tool_name, target, timeout)
+            return []
 
-    raw_lines = [l for l in stdout.decode().splitlines() if l.strip()]
+        if proc.returncode != 0:
+            logger.warning("%s exited %d on %s: %s", tool_name, proc.returncode, target, stderr.decode()[:500])
+            if on_nonzero == "skip" and not uses_output_file:
+                return []
 
-    if proc.returncode != 0:
-        logger.warning("%s exited %d on %s: %s", tool_name, proc.returncode, target, stderr.decode()[:500])
-        if on_nonzero == "skip":
-            return raw_lines
+        if uses_output_file and output_file and Path(output_file).exists():
+            raw_lines = [l for l in Path(output_file).read_text().splitlines() if l.strip()]
+        else:
+            raw_lines = [l for l in stdout.decode().splitlines() if l.strip()]
 
-    return raw_lines
+        return raw_lines
+
+    finally:
+        if output_file:
+            Path(output_file).unlink(missing_ok=True)
 
 
 async def _run_tier2(
