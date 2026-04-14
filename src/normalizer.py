@@ -2,6 +2,7 @@
 import json
 import logging
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .repositories import build_fingerprint, upsert_asset, upsert_finding
 
 logger = logging.getLogger(__name__)
+
+
+def _get_field(record: dict, field: str):
+    """Get a value from a record using dot-notation (e.g. 'request.endpoint')."""
+    if "." in field:
+        parts = field.split(".", 1)
+        sub = record.get(parts[0])
+        if isinstance(sub, dict):
+            return _get_field(sub, parts[1])
+        return None
+    return record.get(field)
 
 
 def _render_title(template: str, record: dict) -> str:
@@ -73,6 +85,44 @@ def build_ocsf_event(descriptor: dict, record: dict, title: str) -> dict | None:
     return event
 
 
+def _parse_nmap_xml(raw_lines: list[str]) -> list[dict]:
+    """Parse nmap XML output (-oX -) into flat dicts, one per open port."""
+    records = []
+    try:
+        xml_text = "\n".join(raw_lines)
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as e:
+        logger.warning("nmap XML parse error: %s", e)
+        return records
+
+    for host in root.findall("host"):
+        addr_el = host.find("address[@addrtype='ipv4']")
+        if addr_el is None:
+            addr_el = host.find("address")
+        if addr_el is None:
+            continue
+        address = addr_el.get("addr", "")
+        ports_el = host.find("ports")
+        if ports_el is None:
+            continue
+        for port_el in ports_el.findall("port"):
+            state_el = port_el.find("state")
+            if state_el is None or state_el.get("state") != "open":
+                continue
+            svc_el = port_el.find("service")
+            record = {
+                "address": address,
+                "portid": port_el.get("portid", ""),
+                "protocol": port_el.get("protocol", ""),
+                "state": state_el.get("state", ""),
+                "service_name": svc_el.get("name", "") if svc_el is not None else "",
+                "product": svc_el.get("product", "") if svc_el is not None else "",
+                "version": svc_el.get("version", "") if svc_el is not None else "",
+            }
+            records.append(record)
+    return records
+
+
 async def normalize_output(
     raw_lines: list[str],
     descriptor: dict,
@@ -80,6 +130,7 @@ async def normalize_output(
     session: AsyncSession,
 ) -> int:
     parser = descriptor["output_parser"]
+    output_format = parser.get("type", "jsonl")
     tool_name = descriptor["name"]
     asset_field = parser["asset_field"]
     asset_type = parser["asset_type"]
@@ -88,15 +139,26 @@ async def normalize_output(
     title_template = parser.get("title_template", f"{{{{ {asset_field} }}}}")
     detail_fields = parser.get("detail_fields", [])
 
-    saved = 0
-    for line in raw_lines:
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            logger.debug("Skipping non-JSON line: %s", line[:100])
-            continue
+    # Convert XML output to flat record dicts before main loop
+    if output_format == "xml":
+        records = _parse_nmap_xml(raw_lines)
+    else:
+        records = None  # parsed inline below
 
-        asset_value = record.get(asset_field)
+    saved = 0
+    iterable = records if records is not None else raw_lines
+    for item in iterable:
+        if records is not None:
+            record = item  # already a dict from XML parser
+        else:
+            line = item
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                logger.debug("Skipping non-JSON line: %s", line[:100])
+                continue
+
+        asset_value = _get_field(record, asset_field)
         if not asset_value:
             continue
 
@@ -129,7 +191,7 @@ async def normalize_output(
             tool_name, asset_value, finding_type, template_id, matcher_name
         )
         title = _render_title(title_template, record)
-        detail = {f: record.get(f) for f in detail_fields if record.get(f) is not None}
+        detail = {f: _get_field(record, f) for f in detail_fields if _get_field(record, f) is not None}
         ocsf_event = build_ocsf_event(descriptor, record, title)
 
         await upsert_finding(

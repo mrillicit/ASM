@@ -56,12 +56,12 @@ async def collect_assets_for_stage(
         return [row[0] for row in result.fetchall()]
 
     if stage == "enumeration":
-        # Use all domain + ip assets linked to this scan (seed + discovered)
+        # Use all domain, ip, and url assets linked to this scan (seed + discovered)
         result = await session.execute(
             select(Asset.value)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
-            .where(Asset.type.in_(["domain", "ip"]))
+            .where(Asset.type.in_(["domain", "ip", "url"]))
         )
         return [row[0] for row in result.fetchall()]
 

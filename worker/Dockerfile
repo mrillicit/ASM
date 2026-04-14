@@ -12,6 +12,15 @@ RUN wget -q https://github.com/projectdiscovery/dnsx/releases/download/v1.2.1/dn
     chmod +x /usr/local/bin/dnsx && \
     rm /tmp/dnsx.zip
 
+# Install katana v1.5.0 (multi-arch: arm64 + amd64)
+RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && \
+    wget -q "https://github.com/projectdiscovery/katana/releases/download/v1.5.0/katana_1.5.0_linux_${ARCH}.zip" \
+    -O /tmp/katana.zip && \
+    cd /tmp && unzip katana.zip katana && \
+    mv katana /usr/local/bin/katana && \
+    chmod +x /usr/local/bin/katana && \
+    rm /tmp/katana.zip
+
 # Install naabu v2.3.7 (multi-arch: arm64 + amd64)
 RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && \
     wget -q "https://github.com/projectdiscovery/naabu/releases/download/v2.3.7/naabu_2.3.7_linux_${ARCH}.zip" \

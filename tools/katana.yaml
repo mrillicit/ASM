@@ -1,0 +1,71 @@
+# Tool Descriptor Schema v1 — katana web crawler
+name: katana
+version: "1.5.0"
+enabled: true
+tier: 1
+stage: enumeration
+description: "Fast and configurable web crawler for endpoint and asset discovery"
+
+execution:
+  input_type: url
+  batch_input: true
+  batch_flag: "-list"
+  chunk_size: 20
+  timeout_seconds: 3600
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-list"
+        - "{{targets_file}}"
+        - "-j"
+        - "-silent"
+        - "-depth"
+        - "3"
+        - "-c"
+        - "10"
+        - "-timeout"
+        - "30"
+        - "-no-incognito"
+    quick:
+      args:
+        - "-list"
+        - "{{targets_file}}"
+        - "-j"
+        - "-silent"
+        - "-depth"
+        - "2"
+        - "-c"
+        - "5"
+        - "-timeout"
+        - "15"
+        - "-no-incognito"
+
+output_parser:
+  type: jsonl
+  asset_field: request.endpoint
+  asset_type: url
+  finding_type: crawled_endpoint
+  severity: info
+  title_template: "Crawled: {{request.endpoint}}"
+  detail_fields:
+    - request.method
+    - response.status_code
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4002
+  class_name: "HTTP Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    http_request.url: request.endpoint
+    http_request.http_method: request.method
+    metadata.product.name: katana
+    finding.title: "{{title}}"

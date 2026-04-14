@@ -1,7 +1,7 @@
 # Tool Descriptor Schema v1
 name: nmap
 version: "7.94"
-enabled: false
+enabled: true
 tier: 1
 stage: enumeration
 description: "Network port scanner and service enumeration"
@@ -47,6 +47,9 @@ output_parser:
     - service_name
     - product
     - version
+  fingerprint_fields:
+    - portid
+    - protocol
 
 error_handling:
   on_timeout: skip
