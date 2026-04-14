@@ -1,0 +1,77 @@
+# Tool Descriptor Schema v1 — gowitness web screenshot and HTTP prober
+name: gowitness
+version: "3.0.5"
+enabled: true
+tier: 2
+stage: enumeration
+description: "Web screenshot tool with HTTP metadata capture for visual recon"
+
+execution:
+  image: "ghcr.io/sensepost/gowitness:latest"
+  input_type: url
+  batch_input: true
+  batch_flag: "-f"
+  chunk_size: 20
+  timeout_seconds: 3600
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "gowitness"
+        - "scan"
+        - "file"
+        - "-f"
+        - "{{targets_file}}"
+        - "--write-jsonl"
+        - "--write-jsonl-file"
+        - "{{output_file}}"
+        - "--screenshot-skip-save"
+        - "--threads"
+        - "5"
+    quick:
+      args:
+        - "gowitness"
+        - "scan"
+        - "file"
+        - "-f"
+        - "{{targets_file}}"
+        - "--write-jsonl"
+        - "--write-jsonl-file"
+        - "{{output_file}}"
+        - "--screenshot-skip-save"
+        - "--threads"
+        - "3"
+
+output_parser:
+  type: jsonl
+  asset_field: final_url
+  asset_type: url
+  finding_type: http_screenshot
+  severity: info
+  title_template: "[{{response_code}}] {{title}}"
+  detail_fields:
+    - response_code
+    - title
+    - technologies
+    - protocol
+    - content_length
+  fingerprint_fields:
+    - url
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4002
+  class_name: "HTTP Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    http_request.url: final_url
+    http_response.code: response_code
+    metadata.product.name: gowitness
+    finding.title: "{{title}}"

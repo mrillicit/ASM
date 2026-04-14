@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget ca-certificates unzip nmap \
+    wget ca-certificates unzip nmap curl \
+    && curl -fsSL https://download.docker.com/linux/static/stable/$(uname -m)/docker-27.5.1.tgz \
+    | tar xz --strip-components=1 -C /usr/local/bin docker/docker \
     && rm -rf /var/lib/apt/lists/*
 
 # Install dnsx v1.2.1
@@ -49,6 +51,20 @@ RUN wget -q https://github.com/projectdiscovery/nuclei/releases/download/v3.6.0/
 # Download nuclei templates at build time so all worker replicas use the same
 # template set and no network access is needed at scan time.
 RUN nuclei -update-templates 2>/dev/null || true
+
+# Install feroxbuster v2.13.1 (multi-arch: arm64 + amd64)
+RUN ARCH=$(uname -m) && \
+    if [ "$ARCH" = "aarch64" ]; then FNAME="aarch64-linux-feroxbuster"; \
+    else FNAME="x86_64-linux-feroxbuster"; fi && \
+    wget -q "https://github.com/epi052/feroxbuster/releases/download/v2.13.1/${FNAME}.zip" \
+    -O /tmp/feroxbuster.zip && \
+    cd /tmp && unzip feroxbuster.zip feroxbuster && \
+    mv feroxbuster /usr/local/bin/feroxbuster && \
+    chmod +x /usr/local/bin/feroxbuster && \
+    rm /tmp/feroxbuster.zip
+
+# Install dirb wordlists for feroxbuster content discovery
+RUN apt-get update && apt-get install -y --no-install-recommends dirb && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

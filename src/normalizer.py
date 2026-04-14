@@ -158,6 +158,13 @@ async def normalize_output(
                 logger.debug("Skipping non-JSON line: %s", line[:100])
                 continue
 
+        # Apply record_filter if configured (e.g. feroxbuster type=response only)
+        record_filter = parser.get("record_filter")
+        if record_filter:
+            filter_val = _get_field(record, record_filter["field"])
+            if filter_val != record_filter["value"]:
+                continue
+
         asset_value = _get_field(record, asset_field)
         if not asset_value:
             continue

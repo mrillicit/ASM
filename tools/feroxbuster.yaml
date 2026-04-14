@@ -1,0 +1,87 @@
+# Tool Descriptor Schema v1 — feroxbuster content discovery / path brute-force
+name: feroxbuster
+version: "2.13.1"
+enabled: true
+tier: 1
+stage: enumeration
+description: "Fast content discovery tool for web path brute-forcing and directory enumeration"
+
+execution:
+  input_type: url
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 3600
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--wordlist"
+        - "/usr/share/dirb/wordlists/common.txt"
+        - "--json"
+        - "--output"
+        - "/dev/stdout"
+        - "--silent"
+        - "--insecure"
+        - "--threads"
+        - "10"
+        - "--depth"
+        - "2"
+        - "--status-codes"
+        - "200,204,301,302,307,401,403"
+    quick:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--wordlist"
+        - "/usr/share/dirb/wordlists/common.txt"
+        - "--json"
+        - "--output"
+        - "/dev/stdout"
+        - "--silent"
+        - "--insecure"
+        - "--threads"
+        - "5"
+        - "--depth"
+        - "1"
+        - "--status-codes"
+        - "200,204,301,302,307,401,403"
+
+output_parser:
+  type: jsonl
+  record_filter:
+    field: type
+    value: response
+  asset_field: url
+  asset_type: url
+  finding_type: discovered_path
+  severity: info
+  title_template: "[{{status}}] {{url}}"
+  detail_fields:
+    - status
+    - method
+    - content_length
+    - line_count
+    - word_count
+    - extension
+  fingerprint_fields:
+    - url
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4002
+  class_name: "HTTP Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    http_request.url: url
+    http_response.code: status
+    metadata.product.name: feroxbuster
+    finding.title: "{{title}}"
