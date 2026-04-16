@@ -16,11 +16,20 @@ def _utcnow() -> datetime:
 
 # --- Asset ---
 
-async def upsert_asset(session: AsyncSession, type_: str, value: str) -> Asset:
+async def upsert_asset(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    type_: str,
+    value: str,
+    tags: dict | None = None,
+) -> Asset:
     stmt = (
         pg_insert(Asset)
-        .values(type=type_, value=value)
-        .on_conflict_do_update(index_elements=["value"], set_={"updated_at": _utcnow()})
+        .values(org_id=org_id, type=type_, value=value, tags=tags or {})
+        .on_conflict_do_update(
+            constraint="uq_asset_org_type_value",
+            set_={"updated_at": _utcnow()},
+        )
         .returning(Asset)
     )
     result = await session.execute(stmt)
@@ -28,15 +37,28 @@ async def upsert_asset(session: AsyncSession, type_: str, value: str) -> Asset:
     return result.scalar_one()
 
 
-async def get_asset_by_value(session: AsyncSession, value: str) -> Asset | None:
-    result = await session.execute(select(Asset).where(Asset.value == value))
+async def get_asset_by_value(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    value: str,
+) -> Asset | None:
+    result = await session.execute(
+        select(Asset)
+        .where(Asset.org_id == org_id)
+        .where(Asset.value == value)
+    )
     return result.scalar_one_or_none()
 
 
 # --- ScanRun ---
 
-async def create_scan_run(session: AsyncSession, mode: str = "full", config: dict | None = None) -> ScanRun:
-    run = ScanRun(mode=mode, config=config or {})
+async def create_scan_run(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    mode: str = "full",
+    config: dict | None = None,
+) -> ScanRun:
+    run = ScanRun(org_id=org_id, mode=mode, config=config or {})
     session.add(run)
     await session.commit()
     await session.refresh(run)
@@ -46,6 +68,7 @@ async def create_scan_run(session: AsyncSession, mode: str = "full", config: dic
 async def update_scan_run_status(
     session: AsyncSession,
     scan_run_id: uuid.UUID,
+    org_id: uuid.UUID,
     status: str,
     started_at: datetime | None = None,
     finished_at: datetime | None = None,
@@ -55,7 +78,12 @@ async def update_scan_run_status(
         values["started_at"] = started_at
     if finished_at is not None:
         values["finished_at"] = finished_at
-    await session.execute(update(ScanRun).where(ScanRun.id == scan_run_id).values(**values))
+    await session.execute(
+        update(ScanRun)
+        .where(ScanRun.id == scan_run_id)
+        .where(ScanRun.org_id == org_id)
+        .values(**values)
+    )
     await session.commit()
 
 
@@ -147,6 +175,7 @@ def _confidence(source_count: int) -> str:
 
 async def upsert_finding(
     session: AsyncSession,
+    org_id: uuid.UUID,
     asset_id: uuid.UUID,
     scan_run_id: uuid.UUID,
     tool_name: str,
@@ -160,6 +189,7 @@ async def upsert_finding(
     stmt = (
         pg_insert(Finding)
         .values(
+            org_id=org_id,
             asset_id=asset_id,
             scan_run_id=scan_run_id,
             tool_name=tool_name,

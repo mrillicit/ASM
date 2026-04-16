@@ -9,6 +9,9 @@ from src.api import app, API_KEY
 
 AUTH = {"X-API-Key": API_KEY}
 
+# Stable org UUID used as a placeholder for tests that need org_id in the body
+_ORG_ID = "00000000-0000-0000-0000-000000000001"
+
 
 @pytest.fixture
 def mock_session():
@@ -45,12 +48,12 @@ async def test_health(client):
 # ---------------------------------------------------------------------------
 
 async def test_trigger_scan_no_key(client):
-    resp = await client.post("/scans", json={"targets": ["example.com"]})
+    resp = await client.post("/scans", json={"org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"]})
     assert resp.status_code == 401
 
 
 async def test_trigger_scan_wrong_key(client):
-    resp = await client.post("/scans", json={"targets": ["example.com"]}, headers={"X-API-Key": "wrong"})
+    resp = await client.post("/scans", json={"org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"]}, headers={"X-API-Key": "wrong"})
     assert resp.status_code == 401
 
 
@@ -64,12 +67,16 @@ async def test_get_assets_no_key(client):
 # ---------------------------------------------------------------------------
 
 async def test_trigger_scan_empty_targets(client):
-    resp = await client.post("/scans", json={"targets": []}, headers=AUTH)
+    resp = await client.post("/scans", json={"targets": [], "org_id": _ORG_ID}, headers=AUTH)
     assert resp.status_code == 422  # Pydantic field_validator
 
 
 async def test_trigger_scan_invalid_mode(client):
-    resp = await client.post("/scans", json={"targets": ["example.com"], "mode": "badmode"}, headers=AUTH)
+    resp = await client.post(
+        "/scans",
+        json={"targets": ["example.com"], "mode": "badmode", "org_id": _ORG_ID},
+        headers=AUTH,
+    )
     assert resp.status_code == 422  # Pydantic field_validator
 
 
@@ -86,7 +93,11 @@ async def test_trigger_scan_success(client, mock_session_ctx):
 
     with patch("src.api.AsyncSessionLocal", return_value=mock_session_ctx), \
          patch("src.repositories.create_scan_run", new_callable=AsyncMock, return_value=fake_run):
-        resp = await client.post("/scans", json={"targets": ["example.com"]}, headers=AUTH)
+        resp = await client.post(
+            "/scans",
+            json={"targets": ["example.com"], "org_id": _ORG_ID},
+            headers=AUTH,
+        )
 
     assert resp.status_code == 200
     data = resp.json()
@@ -117,6 +128,7 @@ async def test_get_scan_found(client, mock_session_ctx):
     from datetime import datetime, timezone
     fake_run = MagicMock()
     fake_run.id = uuid.uuid4()
+    fake_run.org_id = uuid.UUID(_ORG_ID)
     fake_run.status = "completed"
     fake_run.mode = "full"
     fake_run.created_at = datetime.now(timezone.utc)
@@ -152,6 +164,7 @@ async def test_get_findings_returns_list(client, mock_session_ctx):
 
     fake_finding = MagicMock()
     fake_finding.id = uuid.uuid4()
+    fake_finding.org_id = uuid.UUID(_ORG_ID)
     fake_finding.asset_id = uuid.uuid4()
     fake_finding.tool_name = "subfinder"
     fake_finding.finding_type = "subdomain"
@@ -192,6 +205,7 @@ async def test_list_assets_returns_list(client, mock_session_ctx):
 
     fake_asset = MagicMock()
     fake_asset.id = uuid.uuid4()
+    fake_asset.org_id = uuid.UUID(_ORG_ID)
     fake_asset.type = "domain"
     fake_asset.value = "example.com"
     fake_asset.created_at = datetime.now(timezone.utc)

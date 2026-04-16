@@ -14,7 +14,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .database import AsyncSessionLocal
-from .models import Asset, Finding, ScanRun
+from .models import Asset, Finding, Organization, ScanRun
 from .repositories import upsert_asset
 from .stage_gate import STAGE_ORDER
 
@@ -30,6 +30,14 @@ async def lifespan(application: FastAPI):
     application.state.redis_pool = await arq.create_pool(
         RedisSettings.from_dsn(REDIS_URL)
     )
+    # Ensure a default organization exists so migration backfill has a target org
+    _default_org_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
+    async with AsyncSessionLocal() as _session:
+        _result = await _session.execute(select(Organization))
+        if _result.scalar_one_or_none() is None:
+            _session.add(Organization(id=_default_org_id, name="default"))
+            await _session.commit()
+            logger.info("Created default organization")
     yield
     await application.state.redis_pool.aclose()
 
@@ -64,10 +72,20 @@ async def get_session() -> AsyncSession:
 # ---------------------------------------------------------------------------
 
 class ScanRequest(BaseModel):
+    org_id: str          # UUID of the organization this scan belongs to
     targets: list[str]
     mode: str = "full"
     stages: list[str] | None = None       # e.g. ["discovery"] to run only discovery
     tools: list[str] | None = None        # e.g. ["subfinder"] to restrict tools
+
+    @field_validator("org_id")
+    @classmethod
+    def validate_org_id(cls, v: str) -> str:
+        try:
+            uuid.UUID(v)
+        except ValueError:
+            raise ValueError("org_id must be a valid UUID")
+        return v
 
     @field_validator("targets")
     @classmethod
@@ -113,7 +131,18 @@ class AssetSeedItem(BaseModel):
 
 
 class AssetSeedRequest(BaseModel):
+    org_id: str | None = None    # UUID of the organization these assets belong to
     assets: list[AssetSeedItem]
+
+    @field_validator("org_id")
+    @classmethod
+    def validate_org_id(cls, v: str | None) -> str | None:
+        if v is not None:
+            try:
+                uuid.UUID(v)
+            except ValueError:
+                raise ValueError("org_id must be a valid UUID")
+        return v
 
 
 # ---------------------------------------------------------------------------
@@ -123,6 +152,63 @@ class AssetSeedRequest(BaseModel):
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "asm-platform"}
+
+
+# ---------------------------------------------------------------------------
+# Organization management
+# ---------------------------------------------------------------------------
+
+class OrgCreateRequest(BaseModel):
+    name: str
+
+
+@app.post("/orgs", dependencies=[Depends(require_api_key)], status_code=201)
+async def create_org(
+    body: OrgCreateRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    org = Organization(name=body.name)
+    session.add(org)
+    await session.commit()
+    await session.refresh(org)
+    return {
+        "id": str(org.id),
+        "name": org.name,
+        "created_at": org.created_at.isoformat() if org.created_at else None,
+    }
+
+
+@app.get("/orgs", dependencies=[Depends(require_api_key)])
+async def list_orgs(session: AsyncSession = Depends(get_session)):
+    result = await session.execute(select(Organization).order_by(Organization.created_at))
+    orgs = result.scalars().all()
+    return {
+        "orgs": [
+            {
+                "id": str(o.id),
+                "name": o.name,
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+            }
+            for o in orgs
+        ]
+    }
+
+
+@app.get("/orgs/{org_id}", dependencies=[Depends(require_api_key)])
+async def get_org(org_id: str, session: AsyncSession = Depends(get_session)):
+    try:
+        org_uuid = uuid.UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid org_id")
+    result = await session.execute(select(Organization).where(Organization.id == org_uuid))
+    org = result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return {
+        "id": str(org.id),
+        "name": org.name,
+        "created_at": org.created_at.isoformat() if org.created_at else None,
+    }
 
 
 @app.post("/scans", dependencies=[Depends(require_api_key)])
@@ -153,6 +239,7 @@ async def trigger_scan(body: ScanRequest):
         body.mode,
         body.stages,
         body.tools,
+        body.org_id,
     )
     logger.info("Enqueued scan job scan_run_id=%s", scan_run_id)
 
@@ -169,11 +256,20 @@ async def trigger_scan(body: ScanRequest):
 
 
 @app.get("/scans/{scan_run_id}", dependencies=[Depends(require_api_key)])
-async def get_scan(scan_run_id: str, session: AsyncSession = Depends(get_session)):
+async def get_scan(
+    scan_run_id: str,
+    session: AsyncSession = Depends(get_session),
+    org_id: str | None = Query(None),
+):
     try:
         run_uuid = uuid.UUID(scan_run_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+    if org_id is not None:
+        try:
+            uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
 
     result = await session.execute(select(ScanRun).where(ScanRun.id == run_uuid))
     scan_run = result.scalar_one_or_none()
@@ -278,6 +374,7 @@ async def get_findings(
     tool: str | None = Query(None),
     severity: str | None = Query(None),
     domain: str | None = Query(None),
+    org_id: str | None = Query(None),
 ):
     try:
         run_uuid = uuid.UUID(scan_run_id)
@@ -296,6 +393,12 @@ async def get_findings(
         query = query.where(Finding.severity == severity)
     if domain:
         query = query.where(Asset.value.ilike(f"%{domain}%"))
+    if org_id is not None:
+        try:
+            org_uuid = uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
+        query = query.where(Asset.org_id == org_uuid)
 
     count_query = (
         select(func.count())
@@ -309,6 +412,8 @@ async def get_findings(
         count_query = count_query.where(Finding.severity == severity)
     if domain:
         count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
+    if org_id is not None:
+        count_query = count_query.where(Asset.org_id == uuid.UUID(org_id))
 
     total_result = await session.execute(count_query)
     total = total_result.scalar()
@@ -350,10 +455,17 @@ async def list_assets(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     type_filter: str | None = Query(None, alias="type"),
+    org_id: str | None = Query(None),
 ):
     query = select(Asset).order_by(Asset.created_at).limit(limit).offset(offset)
     if type_filter:
         query = query.where(Asset.type == type_filter)
+    if org_id is not None:
+        try:
+            org_uuid = uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
+        query = query.where(Asset.org_id == org_uuid)
     result = await session.execute(query)
     assets = result.scalars().all()
     return {
@@ -427,7 +539,15 @@ async def list_findings(
     tool: str | None = Query(None),
     asset: str | None = Query(None),
     domain: str | None = Query(None),
+    org_id: str | None = Query(None),
 ):
+    org_uuid: uuid.UUID | None = None
+    if org_id is not None:
+        try:
+            org_uuid = uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
+
     query = (
         select(Finding, Asset.value.label("asset_value"), Asset.type.label("asset_type"))
         .join(Asset, Asset.id == Finding.asset_id)
@@ -447,6 +567,8 @@ async def list_findings(
             raise HTTPException(status_code=400, detail="Invalid asset UUID")
     if domain:
         query = query.where(Asset.value.ilike(f"%{domain}%"))
+    if org_uuid is not None:
+        query = query.where(Asset.org_id == org_uuid)
 
     # Count query (same filters, no limit/offset)
     count_query = (
@@ -466,6 +588,8 @@ async def list_findings(
             pass
     if domain:
         count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
+    if org_uuid is not None:
+        count_query = count_query.where(Asset.org_id == org_uuid)
 
     total_result = await session.execute(count_query)
     total = total_result.scalar()

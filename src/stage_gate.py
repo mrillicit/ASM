@@ -37,6 +37,7 @@ def stages_before(stage: str) -> list[str]:
 async def collect_assets_for_stage(
     session: AsyncSession,
     scan_run_id: uuid.UUID,
+    org_id: uuid.UUID,
     stage: str,
 ) -> list[str]:
     """
@@ -51,6 +52,7 @@ async def collect_assets_for_stage(
             select(Asset.value)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
+            .where(Asset.org_id == org_id)
             .where(ScanTarget.origin == "seed")
         )
         return [row[0] for row in result.fetchall()]
@@ -63,6 +65,7 @@ async def collect_assets_for_stage(
             select(Asset.value, Asset.type)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
+            .where(Asset.org_id == org_id)
             .where(Asset.type.in_(["domain", "ip", "url"]))
         )
         targets = []
@@ -85,6 +88,7 @@ async def collect_assets_for_stage(
             select(Asset.value, Asset.type)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
+            .where(Asset.org_id == org_id)
         )
         targets = []
         for value, asset_type in result.fetchall():
@@ -102,6 +106,7 @@ async def collect_assets_for_stage(
 async def register_discovered_assets(
     session: AsyncSession,
     scan_run_id: uuid.UUID,
+    org_id: uuid.UUID,
     stage: str,
 ) -> int:
     """
@@ -159,7 +164,7 @@ async def register_discovered_assets(
         for (ip,) in ip_result.fetchall():
             if not ip:
                 continue
-            ip_asset = await upsert_asset(session, "ip", ip)
+            ip_asset = await upsert_asset(session, org_id, "ip", ip)
             existing = await session.execute(
                 select(ScanTarget).where(
                     ScanTarget.scan_run_id == scan_run_id,

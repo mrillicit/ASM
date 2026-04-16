@@ -51,7 +51,7 @@ async def test_engine_stage_filter_discovery_only():
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["t.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], stages=["discovery"], session=AsyncMock())
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), stages=["discovery"], session=AsyncMock())
 
     assert run_tool_calls == ["subfinder"]
     assert "discovery" in result["stage_results"]
@@ -89,7 +89,7 @@ async def test_engine_tool_filter():
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["t.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        await run_scan(["example.com"], tools_filter=["subfinder"], session=AsyncMock())
+        await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), tools_filter=["subfinder"], session=AsyncMock())
 
     assert "subfinder" in run_tool_calls
     assert "amass" not in run_tool_calls
@@ -98,7 +98,7 @@ async def test_engine_tool_filter():
 async def test_engine_invalid_stage_raises():
     from src.engine import run_scan
     with pytest.raises(ValueError, match="Unknown stage"):
-        await run_scan(["example.com"], stages=["nonexistent"], session=AsyncMock())
+        await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), stages=["nonexistent"], session=AsyncMock())
 
 
 async def test_engine_multi_target_registers_all_seeds():
@@ -122,6 +122,7 @@ async def test_engine_multi_target_registers_all_seeds():
 
         result = await run_scan(
             ["example.com", "sub.example.com", "other.com"],
+            org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
             session=AsyncMock(),
         )
 
@@ -145,6 +146,7 @@ async def test_engine_vuln_scan_without_discovery_warns():
 
         result = await run_scan(
             ["example.com"],
+            org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
             stages=["vuln_scan"],
             session=AsyncMock(),
         )
@@ -179,6 +181,7 @@ async def test_engine_warnings_empty_when_discovery_present():
 
         result = await run_scan(
             ["example.com"],
+            org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
             stages=["discovery", "vuln_scan"],
             session=AsyncMock(),
         )
@@ -211,6 +214,7 @@ async def test_engine_stage_results_only_has_run_stages():
 
         result = await run_scan(
             ["example.com"],
+            org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
             stages=["discovery"],
             session=AsyncMock(),
         )
@@ -237,7 +241,7 @@ async def test_api_scan_stage_filter_in_response(client):
     with patch("src.api.AsyncSessionLocal", return_value=mock_ctx), \
          patch("src.repositories.create_scan_run", new_callable=AsyncMock, return_value=fake_run):
         resp = await client.post("/scans", json={
-            "targets": ["example.com"],
+            "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"],
             "stages": ["discovery"],
         }, headers=AUTH)
 
@@ -261,7 +265,7 @@ async def test_api_scan_vuln_only_returns_warning(client):
     with patch("src.api.AsyncSessionLocal", return_value=mock_ctx), \
          patch("src.repositories.create_scan_run", new_callable=AsyncMock, return_value=fake_run):
         resp = await client.post("/scans", json={
-            "targets": ["example.com"],
+            "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"],
             "stages": ["vuln_scan"],
         }, headers=AUTH)
 
@@ -272,7 +276,7 @@ async def test_api_scan_vuln_only_returns_warning(client):
 
 async def test_api_scan_invalid_stage_returns_422(client):
     resp = await client.post("/scans", json={
-        "targets": ["example.com"],
+        "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"],
         "stages": ["not_a_real_stage"],
     }, headers=AUTH)
     assert resp.status_code == 422
@@ -280,14 +284,14 @@ async def test_api_scan_invalid_stage_returns_422(client):
 
 async def test_api_scan_invalid_mode_returns_422(client):
     resp = await client.post("/scans", json={
-        "targets": ["example.com"],
+        "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["example.com"],
         "mode": "badmode",
     }, headers=AUTH)
     assert resp.status_code == 422
 
 
 async def test_api_scan_empty_targets_returns_422(client):
-    resp = await client.post("/scans", json={"targets": []}, headers=AUTH)
+    resp = await client.post("/scans", json={"org_id": "00000000-0000-0000-0000-000000000001", "targets": []}, headers=AUTH)
     assert resp.status_code == 422
 
 
@@ -306,7 +310,7 @@ async def test_api_scan_multi_target_message(client):
     with patch("src.api.AsyncSessionLocal", return_value=mock_ctx), \
          patch("src.repositories.create_scan_run", new_callable=AsyncMock, return_value=fake_run):
         resp = await client.post("/scans", json={
-            "targets": ["a.com", "b.com", "c.com"],
+            "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["a.com", "b.com", "c.com"],
         }, headers=AUTH)
 
     assert resp.status_code == 200

@@ -1,5 +1,6 @@
 """M6: Stage-gated scan engine with stage/tool filters and multi-target support."""
 import logging
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
@@ -40,11 +41,12 @@ async def _run_stage(
     stage: str,
     tools: list[dict],
     scan_run_id,
+    org_id: uuid.UUID,
     mode: str,
     session: AsyncSession,
 ) -> int:
     """Run all tools in a single stage. Returns total findings from this stage."""
-    targets = await collect_assets_for_stage(session, scan_run_id, stage)
+    targets = await collect_assets_for_stage(session, scan_run_id, org_id, stage)
 
     if not targets:
         logger.info("Stage [%s]: no targets — skipping", stage)
@@ -77,12 +79,13 @@ async def _run_stage(
             logger.error("Stage [%s] tool [%s] failed: %s", stage, tool_name, exc)
             await complete_tool_execution(session, execution.id, "errored", error_msg=str(exc))
 
-    await register_discovered_assets(session, scan_run_id, stage)
+    await register_discovered_assets(session, scan_run_id, org_id, stage)
     return stage_findings
 
 
 async def run_scan(
     targets: list[str],
+    org_id: uuid.UUID,
     mode: str = "full",
     session: AsyncSession = None,
     stages: list[str] | None = None,
@@ -94,6 +97,7 @@ async def run_scan(
 
     Args:
         targets:               One or more seed domains/IPs.
+        org_id:                Organization UUID — all assets/findings are scoped to this org.
         mode:                  'full' or 'quick'.
         session:               Async DB session.
         stages:                Optional list of stages to run (e.g. ['discovery']).
@@ -126,15 +130,17 @@ async def run_scan(
         from .models import ScanRun
         from sqlalchemy import select as _select
         result = await session.execute(
-            _select(ScanRun).where(ScanRun.id == existing_scan_run_id)
+            _select(ScanRun)
+            .where(ScanRun.id == existing_scan_run_id)
+            .where(ScanRun.org_id == org_id)
         )
         scan_run = result.scalar_one()
     else:
-        scan_run = await create_scan_run(session, mode=mode, config={
+        scan_run = await create_scan_run(session, org_id=org_id, mode=mode, config={
             "stages": active_stages,
             "tools_filter": tools_filter or [],
         })
-    await update_scan_run_status(session, scan_run.id, "running", started_at=_utcnow())
+    await update_scan_run_status(session, scan_run.id, org_id, "running", started_at=_utcnow())
     logger.info(
         "Scan run %s started (mode=%s, targets=%d, stages=%s)",
         scan_run.id, mode, len(targets), active_stages,
@@ -143,7 +149,7 @@ async def run_scan(
     # Register all seed targets (multi-target support)
     for target in targets:
         asset_type = "url" if target.startswith(("http://", "https://")) else "domain"
-        asset = await upsert_asset(session, asset_type, target)
+        asset = await upsert_asset(session, org_id, asset_type, target)
         await add_scan_target(session, scan_run.id, asset.id, origin="seed")
 
     warnings: list[str] = []
@@ -173,11 +179,11 @@ async def run_scan(
             logger.info("Stage [%s]: no tools configured — skipping", stage)
             continue
 
-        count = await _run_stage(stage, stage_tools, scan_run.id, mode, session)
+        count = await _run_stage(stage, stage_tools, scan_run.id, org_id, mode, session)
         stage_results[stage] = count
         total_findings += count
 
-    await update_scan_run_status(session, scan_run.id, "completed", finished_at=_utcnow())
+    await update_scan_run_status(session, scan_run.id, org_id, "completed", finished_at=_utcnow())
     logger.info(
         "Scan run %s done — %d total findings %s",
         scan_run.id, total_findings,

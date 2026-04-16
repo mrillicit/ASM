@@ -11,6 +11,9 @@ from src.repositories import build_fingerprint
 
 AUTH = {"X-API-Key": API_KEY}
 
+# Stable org UUID for mock objects
+_ORG_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+
 
 @pytest.fixture
 async def client():
@@ -18,9 +21,10 @@ async def client():
         yield c
 
 
-def make_finding(asset_id=None, tool_name="subfinder", severity=None, finding_type="subdomain"):
+def make_finding(asset_id=None, tool_name="subfinder", severity=None, finding_type="subdomain", org_id=None):
     f = MagicMock()
     f.id = uuid.uuid4()
+    f.org_id = org_id or _ORG_ID
     f.asset_id = asset_id or uuid.uuid4()
     f.scan_run_id = uuid.uuid4()
     f.tool_name = tool_name
@@ -84,8 +88,8 @@ async def test_engine_rescan_dedup():
     but source_count increments rather than creating new rows."""
     from src.engine import run_scan
 
-    fake_run = MagicMock(); fake_run.id = uuid.uuid4()
-    fake_asset = MagicMock(); fake_asset.id = uuid.uuid4()
+    fake_run = MagicMock(); fake_run.id = uuid.uuid4(); fake_run.org_id = _ORG_ID
+    fake_asset = MagicMock(); fake_asset.id = uuid.uuid4(); fake_asset.org_id = _ORG_ID
     fake_exe = MagicMock(); fake_exe.id = uuid.uuid4()
 
     upsert_calls = []
@@ -113,8 +117,8 @@ async def test_engine_rescan_dedup():
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["t.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result1 = await run_scan(["example.com"], stages=["discovery"], session=AsyncMock())
-        result2 = await run_scan(["example.com"], stages=["discovery"], session=AsyncMock())
+        result1 = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), stages=["discovery"], session=AsyncMock())
+        result2 = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), stages=["discovery"], session=AsyncMock())
 
     # normalize_output is called for each scan — DB upsert handles dedup internally
     assert result1["status"] == "completed"

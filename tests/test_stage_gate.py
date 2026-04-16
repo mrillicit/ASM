@@ -97,7 +97,7 @@ async def test_collect_assets_discovery_returns_seeds():
     mock_result.fetchall.return_value = [("example.com",), ("sub.example.com",)]
     session.execute = AsyncMock(return_value=mock_result)
 
-    targets = await collect_assets_for_stage(session, scan_run_id, "discovery")
+    targets = await collect_assets_for_stage(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "discovery")
     assert targets == ["example.com", "sub.example.com"]
     session.execute.assert_called_once()
 
@@ -115,7 +115,7 @@ async def test_collect_assets_enumeration_returns_domains():
     ]
     session.execute = AsyncMock(return_value=mock_result)
 
-    targets = await collect_assets_for_stage(session, scan_run_id, "enumeration")
+    targets = await collect_assets_for_stage(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "enumeration")
     assert "api.example.com" in targets
     # domains promoted to http:// URLs for URL-input tools
     assert "http://api.example.com" in targets
@@ -134,7 +134,7 @@ async def test_collect_assets_vuln_scan_adds_https_prefix():
     ]
     session.execute = AsyncMock(return_value=mock_result)
 
-    targets = await collect_assets_for_stage(session, scan_run_id, "vuln_scan")
+    targets = await collect_assets_for_stage(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "vuln_scan")
     assert "https://example.com" in targets
     assert "192.168.1.1" in targets
 
@@ -144,7 +144,7 @@ async def test_collect_assets_unknown_stage_returns_empty():
     session = AsyncMock()
     scan_run_id = uuid.uuid4()
 
-    targets = await collect_assets_for_stage(session, scan_run_id, "nonexistent")
+    targets = await collect_assets_for_stage(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "nonexistent")
     assert targets == []
     session.execute.assert_not_called()
 
@@ -169,7 +169,7 @@ async def test_register_discovered_assets_discovery_stage():
     session.execute = AsyncMock(side_effect=[domain_result, ip_result])
 
     with patch("src.stage_gate.add_scan_target", new_callable=AsyncMock) as mock_add:
-        count = await register_discovered_assets(session, scan_run_id, "discovery")
+        count = await register_discovered_assets(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "discovery")
 
     assert count == 1
     mock_add.assert_called_once_with(session, scan_run_id, asset_id, origin="discovered")
@@ -179,7 +179,7 @@ async def test_register_discovered_assets_discovery_stage():
 async def test_register_discovered_assets_vuln_scan_skipped():
     """vuln_scan is the last stage — nothing to register after it."""
     session = AsyncMock()
-    count = await register_discovered_assets(session, uuid.uuid4(), "vuln_scan")
+    count = await register_discovered_assets(session, uuid.uuid4(), uuid.UUID("00000000-0000-0000-0000-000000000001"), "vuln_scan")
     assert count == 0
     session.execute.assert_not_called()
 
@@ -192,7 +192,7 @@ async def test_register_discovered_assets_no_new_assets():
     session.execute = AsyncMock(return_value=mock_result)
 
     with patch("src.stage_gate.add_scan_target", new_callable=AsyncMock) as mock_add:
-        count = await register_discovered_assets(session, uuid.uuid4(), "enumeration")
+        count = await register_discovered_assets(session, uuid.uuid4(), uuid.UUID("00000000-0000-0000-0000-000000000001"), "enumeration")
 
     assert count == 0
     mock_add.assert_not_called()

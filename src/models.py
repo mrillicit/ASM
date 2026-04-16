@@ -22,28 +22,43 @@ class Base(DeclarativeBase):
     __allow_unmapped__ = True
 
 
+class Organization(Base):
+    __tablename__ = "organizations"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False, unique=True)
+    created_at = Column(TS, nullable=False, default=_utcnow)
+    assets = relationship("Asset", back_populates="organization")
+    scan_runs = relationship("ScanRun", back_populates="organization")
+    findings = relationship("Finding", back_populates="organization")
+
+
 class Asset(Base):
     __tablename__ = "assets"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False)
     type = Column(String(50), nullable=False)
-    value = Column(Text, nullable=False, unique=True)
+    value = Column(Text, nullable=False)
     tags = Column(JSONB, nullable=False, default=dict)
     created_at = Column(TS, nullable=False, default=_utcnow)
     updated_at = Column(TS, nullable=False, default=_utcnow, onupdate=_utcnow)
+    organization = relationship("Organization", back_populates="assets")
     scan_targets = relationship("ScanTarget", back_populates="asset")
     findings = relationship("Finding", back_populates="asset")
+    __table_args__ = (UniqueConstraint("org_id", "type", "value", name="uq_asset_org_type_value"),)
 
 
 class ScanRun(Base):
     __tablename__ = "scan_runs"
     VALID_STATUSES = {"pending", "running", "completed", "failed", "cancelled"}
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False)
     status = Column(String(20), nullable=False, default="pending")
     mode = Column(String(10), nullable=False, default="full")
     config = Column(JSONB, nullable=False, default=dict)
     started_at = Column(TS)
     finished_at = Column(TS)
     created_at = Column(TS, nullable=False, default=_utcnow)
+    organization = relationship("Organization", back_populates="scan_runs")
     scan_targets = relationship("ScanTarget", back_populates="scan_run")
     tool_executions = relationship("ToolExecution", back_populates="scan_run")
     findings = relationship("Finding", back_populates="scan_run")
@@ -90,6 +105,7 @@ class ToolExecution(Base):
 class Finding(Base):
     __tablename__ = "findings"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False)
     asset_id = Column(UUID(as_uuid=True), ForeignKey("assets.id"), nullable=False)
     scan_run_id = Column(UUID(as_uuid=True), ForeignKey("scan_runs.id"), nullable=False)
     tool_name = Column(String(100), nullable=False)
@@ -104,6 +120,7 @@ class Finding(Base):
     sources = Column(JSONB, nullable=False, default=list)
     first_seen = Column(TS, nullable=False, default=_utcnow)
     last_seen = Column(TS, nullable=False, default=_utcnow)
+    organization = relationship("Organization", back_populates="findings")
     asset = relationship("Asset", back_populates="findings")
     scan_run = relationship("ScanRun", back_populates="findings")
     __table_args__ = (

@@ -52,7 +52,7 @@ def mock_session():
 
 async def test_run_scan_empty_targets_raises(mock_session):
     with pytest.raises(ValueError, match="targets"):
-        await run_scan([], session=mock_session)
+        await run_scan([], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
 
 async def test_run_scan_returns_stage_results(mock_session):
@@ -73,7 +73,7 @@ async def test_run_scan_returns_stage_results(mock_session):
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], mode="full", session=mock_session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), mode="full", session=mock_session)
 
     assert result["status"] == "completed"
     assert "stage_results" in result
@@ -98,7 +98,7 @@ async def test_run_scan_total_findings_sums_stages(mock_session):
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], session=mock_session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
     # 3 tools × 3 findings each = 9
     assert result["total_findings"] == 9
@@ -117,7 +117,7 @@ async def test_run_scan_skips_stage_with_no_targets(mock_session):
         "vuln_scan": [],
     }
 
-    async def fake_collect(session, scan_run_id, stage):
+    async def fake_collect(session, scan_run_id, org_id, stage):
         return side_effects.get(stage, [])
 
     with patch("src.engine.load_tools", return_value=[SUBFINDER, NMAP, NUCLEI]), \
@@ -133,7 +133,7 @@ async def test_run_scan_skips_stage_with_no_targets(mock_session):
          patch("src.engine.collect_assets_for_stage", side_effect=fake_collect), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], session=mock_session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
     # Only discovery ran with 5 findings; enumeration + vuln_scan had no targets
     assert result["stage_results"]["discovery"] == 5
@@ -168,7 +168,7 @@ async def test_run_scan_tool_error_continues_pipeline(mock_session):
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["t.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], session=mock_session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
     # Should complete despite first tool crashing
     assert result["status"] == "completed"
@@ -193,7 +193,7 @@ async def test_run_scan_only_discovery_when_no_enum_tools(mock_session):
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
 
-        result = await run_scan(["example.com"], session=mock_session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
     assert result["stage_results"]["discovery"] == 4
     assert result["stage_results"].get("enumeration", 0) == 0
@@ -219,7 +219,7 @@ async def test_run_scan_register_assets_called_after_discovery(mock_session):
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=3) as mock_reg:
 
-        await run_scan(["example.com"], session=mock_session)
+        await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=mock_session)
 
     # Called once per stage that has tools (discovery + enumeration = 2)
     assert mock_reg.call_count == 2

@@ -88,7 +88,7 @@ async def test_upsert_asset_executes_and_commits(async_session):
             .on_conflict_do_update.return_value \
             .returning.return_value = mock_chain
         from src.repositories import upsert_asset
-        result = await upsert_asset(async_session, "domain", "example.com")
+        result = await upsert_asset(async_session, org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), type_="domain", value="example.com")
     async_session.execute.assert_called_once()
     async_session.commit.assert_called_once()
     assert result == mock_asset
@@ -98,6 +98,6 @@ async def test_upsert_asset_executes_and_commits(async_session):
 async def test_create_scan_run_adds_and_commits(async_session):
     from src.repositories import create_scan_run
     from src.models import ScanRun
-    result = await create_scan_run(async_session, mode="full")
+    result = await create_scan_run(async_session, org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), mode="full")
     async_session.add.assert_called_once()
     async_session.commit.assert_called_once()

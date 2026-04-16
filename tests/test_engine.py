@@ -14,7 +14,7 @@ STAGE_PATCHES = {
 async def test_run_scan_empty_targets_raises():
     from src.engine import run_scan
     with pytest.raises(ValueError):
-        await run_scan([], session=AsyncMock())
+        await run_scan([], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=AsyncMock())
 
 
 @pytest.mark.asyncio
@@ -36,7 +36,7 @@ async def test_run_scan_returns_summary_dict():
          patch("src.engine.normalize_output", new_callable=AsyncMock, return_value=3), \
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
-        result = await run_scan(["example.com"], mode="full", session=session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), mode="full", session=session)
     assert "scan_run_id" in result
     assert result["status"] == "completed"
     assert result["total_findings"] >= 3
@@ -63,7 +63,7 @@ async def test_run_scan_tool_error_still_completes():
          patch("src.engine.normalize_output", new_callable=AsyncMock, return_value=0), \
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
-        result = await run_scan(["example.com"], session=session)
+        result = await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=session)
     assert result["status"] == "completed"
 
 
@@ -86,7 +86,7 @@ async def test_run_scan_calls_sync_tool_registry():
          patch("src.engine.normalize_output", new_callable=AsyncMock, return_value=0), \
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
-        await run_scan(["example.com"], session=session)
+        await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=session)
     mock_sync.assert_called_once()
 
 
@@ -99,7 +99,7 @@ async def test_run_scan_marks_status_completed():
     session.execute = AsyncMock()
     session.commit = AsyncMock()
     status_calls = []
-    async def capture_status(s, rid, status, **kw):
+    async def capture_status(s, rid, org_id, status, **kw):
         status_calls.append(status)
     with patch("src.engine.sync_tool_registry", new_callable=AsyncMock), \
          patch("src.engine.create_scan_run", new_callable=AsyncMock, return_value=mock_run), \
@@ -112,6 +112,6 @@ async def test_run_scan_marks_status_completed():
          patch("src.engine.normalize_output", new_callable=AsyncMock, return_value=0), \
          patch("src.engine.collect_assets_for_stage", new_callable=AsyncMock, return_value=["example.com"]), \
          patch("src.engine.register_discovered_assets", new_callable=AsyncMock, return_value=0):
-        await run_scan(["example.com"], session=session)
+        await run_scan(["example.com"], org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), session=session)
     assert "running" in status_calls
     assert "completed" in status_calls
