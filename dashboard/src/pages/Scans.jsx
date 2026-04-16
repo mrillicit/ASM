@@ -8,7 +8,7 @@ function statusBadge(s) {
   return <span className={`badge badge-${s}`}>{s}</span>;
 }
 
-export default function Scans({ onSelect }) {
+export default function Scans({ onSelect, orgId }) {
   const [scans, setScans] = useState([]);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +41,7 @@ export default function Scans({ onSelect }) {
     setTriggerResult(null);
     try {
       const body = {
+        org_id: orgId,
         targets: targets.split("\n").map((t) => t.trim()).filter(Boolean),
         mode,
         ...(stages.length ? { stages } : {}),

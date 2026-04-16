@@ -9,7 +9,7 @@ function severityBadge(s) {
   return <span className={`badge badge-${s.toLowerCase()}`}>{s}</span>;
 }
 
-export default function Findings() {
+export default function Findings({ orgId }) {
   const [findings, setFindings] = useState([]);
   const [total, setTotal] = useState(0);
   const [err, setErr] = useState(null);
@@ -25,6 +25,7 @@ export default function Findings() {
     setErr(null);
     try {
       const params = new URLSearchParams();
+      if (orgId) params.set("org_id", orgId);
       if (sev) params.set("severity", sev);
       if (t) params.set("tool", t);
       if (dom) params.set("domain", dom);
@@ -41,7 +42,7 @@ export default function Findings() {
     }
   }
 
-  useEffect(() => { load(severity, tool, domain, 0); setOffset(0); }, [severity, tool, domain]);
+  useEffect(() => { load(severity, tool, domain, 0); setOffset(0); }, [severity, tool, domain, orgId]);
 
   function prevPage() { const o = Math.max(0, offset - LIMIT); setOffset(o); load(severity, tool, domain, o); }
   function nextPage() { const o = offset + LIMIT; setOffset(o); load(severity, tool, domain, o); }

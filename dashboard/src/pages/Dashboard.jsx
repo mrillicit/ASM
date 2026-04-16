@@ -1,25 +1,26 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-export default function Dashboard({ onNavigate }) {
+export default function Dashboard({ onNavigate, orgId }) {
   const [stats, setStats] = useState(null);
   const [err, setErr] = useState(null);
 
   useEffect(() => {
     async function load() {
       try {
+        const orgParam = orgId ? `&org_id=${orgId}` : "";
         const [health, findings, assets] = await Promise.all([
           api.health(),
-          api.listFindings("?limit=500"),
-          api.listAssets("?limit=500"),
+          api.listFindings(`?limit=500${orgParam}`),
+          api.listAssets(`?limit=500${orgParam}`),
         ]);
-        setStats({ health, findings: findings.count, assets: assets.count });
+        setStats({ health, findings: findings.total ?? findings.count, assets: assets.count });
       } catch (e) {
         setErr(e.message);
       }
     }
     load();
-  }, []);
+  }, [orgId]);
 
   return (
     <div>

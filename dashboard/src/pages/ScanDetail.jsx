@@ -12,7 +12,7 @@ function severityBadge(s) {
 
 const STAGE_ORDER = ["discovery", "enumeration", "vuln_scan"];
 
-export default function ScanDetail({ id, onBack }) {
+export default function ScanDetail({ id, onBack, orgId }) {
   const [scan, setScan] = useState(null);
   const [toolSummary, setToolSummary] = useState([]);
   const [findings, setFindings] = useState([]);
@@ -29,6 +29,7 @@ export default function ScanDetail({ id, onBack }) {
 
   async function loadFindings(t, s, dom, off = 0) {
     const params = new URLSearchParams();
+    if (orgId) params.set("org_id", orgId);
     if (t) params.set("tool", t);
     if (s) params.set("severity", s);
     if (dom) params.set("domain", dom);

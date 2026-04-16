@@ -11,6 +11,9 @@ async function req(path, opts = {}) {
 
 export const api = {
   health: () => req("/health"),
+  // Orgs
+  listOrgs: () => req("/orgs"),
+  createOrg: (name) => req("/orgs", { method: "POST", body: JSON.stringify({ name }) }),
   // Scans
   listScans: () => req("/scans"),
   getScan: (id) => req(`/scans/${id}`),
