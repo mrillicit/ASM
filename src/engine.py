@@ -71,6 +71,12 @@ async def _run_stage(
 
         try:
             raw_lines = await run_tool(descriptor, targets, scan_run_id, execution.id, session, mode)
+
+            if raw_lines == ["SKIP_NO_APIKEY"]:
+                logger.info("Skipping %s — optional API key not set", tool_name)
+                await complete_tool_execution(session, execution.id, status="skipped", error_msg="API key not configured")
+                continue
+
             count = await normalize_output(raw_lines, descriptor, scan_run_id, session)
             stage_findings += count
             await complete_tool_execution(session, execution.id, "completed", raw_output=raw_lines)

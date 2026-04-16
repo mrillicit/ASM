@@ -1,0 +1,240 @@
+"""Sprint 2: Tests for new normalizer output formats (json_object, nested_json, lines)
+and regression tests for existing formats (json_array / jsonl, xml).
+"""
+import json
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _mock_session():
+    s = AsyncMock()
+    s.execute = AsyncMock()
+    s.commit = AsyncMock()
+    s.refresh = AsyncMock()
+    return s
+
+
+def _mock_asset():
+    m = MagicMock()
+    m.id = uuid.uuid4()
+    return m
+
+
+def _descriptor(output_format, data_path=None, asset_field="host",
+                line_field=None, asset_type="domain"):
+    parser = {
+        "type": output_format,
+        "asset_field": asset_field,
+        "asset_type": asset_type,
+        "finding_type": "subdomain",
+        "severity": "info",
+        "title_template": f"Found: {{{{{asset_field}}}}}",
+        "detail_fields": [],
+    }
+    if data_path:
+        parser["data_path"] = data_path
+    if line_field:
+        parser["line_field"] = line_field
+    return {"name": "test-tool", "output_parser": parser}
+
+
+# ---------------------------------------------------------------------------
+# json_object format
+# ---------------------------------------------------------------------------
+
+async def test_json_object_format_processes_single_dict():
+    """A single JSON object response is treated as one finding."""
+    from src.normalizer import normalize_output
+    raw_lines = [json.dumps({"host": "example.com", "port": 443})]
+    descriptor = _descriptor("json_object")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 1
+
+
+async def test_json_object_empty_returns_zero():
+    """Invalid or empty JSON for json_object format returns 0 findings."""
+    from src.normalizer import normalize_output
+
+    for bad_input in [[""], ["not valid json"], []]:
+        descriptor = _descriptor("json_object")
+        with patch("src.normalizer.upsert_asset", new_callable=AsyncMock) as ua:
+            count = await normalize_output(bad_input, descriptor, uuid.uuid4(), _mock_session())
+        assert count == 0, f"Expected 0 for input {bad_input!r}, got {count}"
+        ua.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# nested_json format
+# ---------------------------------------------------------------------------
+
+async def test_nested_json_extracts_via_data_path():
+    """Items nested at data_path 'data.results' are all extracted as findings."""
+    from src.normalizer import normalize_output
+    payload = {"data": {"results": [{"host": "a.example.com"}, {"host": "b.example.com"}]}}
+    raw_lines = [json.dumps(payload)]
+    descriptor = _descriptor("nested_json", data_path="data.results")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+
+
+async def test_nested_json_missing_path_returns_zero():
+    """When data_path points to a non-existent key, returns 0 gracefully."""
+    from src.normalizer import normalize_output
+    payload = {"data": {"other_key": []}}
+    raw_lines = [json.dumps(payload)]
+    descriptor = _descriptor("nested_json", data_path="data.results")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock) as ua:
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 0
+    ua.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# lines format
+# ---------------------------------------------------------------------------
+
+async def test_lines_format_one_host_per_line():
+    """Three non-empty lines produce three findings."""
+    from src.normalizer import normalize_output
+    raw_lines = ["host1.example.com", "host2.example.com", "host3.example.com"]
+    descriptor = _descriptor("lines")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 3
+
+
+async def test_lines_skips_empty_lines():
+    """Blank lines in the lines format are ignored."""
+    from src.normalizer import normalize_output
+    raw_lines = ["host1.example.com", "", "   ", "host2.example.com"]
+    descriptor = _descriptor("lines")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+
+
+async def test_lines_skips_comment_lines():
+    """Lines starting with '#' in the lines format are ignored."""
+    from src.normalizer import normalize_output
+    raw_lines = ["# this is a comment", "host1.example.com", "#another comment", "host2.example.com"]
+    descriptor = _descriptor("lines")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+
+
+async def test_lines_custom_line_field():
+    """When line_field='domain', each line maps to record[domain]=<value>."""
+    from src.normalizer import normalize_output
+    raw_lines = ["alpha.example.com", "beta.example.com"]
+    descriptor = _descriptor("lines", asset_field="domain", line_field="domain")
+
+    captured_assets = []
+
+    async def capture_asset(session, asset_type, asset_value):
+        captured_assets.append(asset_value)
+        return _mock_asset()
+
+    with patch("src.normalizer.upsert_asset", side_effect=capture_asset), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+    assert "alpha.example.com" in captured_assets
+    assert "beta.example.com" in captured_assets
+
+
+# ---------------------------------------------------------------------------
+# Regression: json_array (jsonl) still works
+# ---------------------------------------------------------------------------
+
+async def test_json_array_still_works():
+    """Regression: the original jsonl/json_array format still produces correct findings."""
+    from src.normalizer import normalize_output
+    raw_lines = [
+        json.dumps({"host": "sub1.example.com"}),
+        json.dumps({"host": "sub2.example.com"}),
+    ]
+    descriptor = _descriptor("jsonl")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+
+
+# ---------------------------------------------------------------------------
+# Regression: XML (nmap) format still works
+# ---------------------------------------------------------------------------
+
+async def test_xml_format_still_works():
+    """Regression: nmap XML output_format='xml' still parses open ports correctly."""
+    from src.normalizer import normalize_output
+
+    nmap_xml = """<?xml version="1.0"?>
+<nmaprun>
+  <host>
+    <address addr="192.168.1.1" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="80">
+        <state state="open"/>
+        <service name="http" product="nginx" version="1.18"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open"/>
+        <service name="https"/>
+      </port>
+      <port protocol="tcp" portid="22">
+        <state state="closed"/>
+        <service name="ssh"/>
+      </port>
+    </ports>
+  </host>
+</nmaprun>"""
+
+    raw_lines = nmap_xml.splitlines()
+    descriptor = {
+        "name": "nmap",
+        "output_parser": {
+            "type": "xml",
+            "asset_field": "address",
+            "asset_type": "ip",
+            "finding_type": "open_port",
+            "severity": "info",
+            "title_template": "Open port {{portid}} on {{address}}",
+            "detail_fields": ["portid", "protocol", "service_name"],
+        },
+    }
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    # Only open ports: 80 and 443 — port 22 is closed and should be excluded
+    assert count == 2

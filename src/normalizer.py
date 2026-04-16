@@ -139,11 +139,41 @@ async def normalize_output(
     title_template = parser.get("title_template", f"{{{{ {asset_field} }}}}")
     detail_fields = parser.get("detail_fields", [])
 
-    # Convert XML output to flat record dicts before main loop
+    # Convert bulk output formats to flat record dicts before main loop
     if output_format == "xml":
         records = _parse_nmap_xml(raw_lines)
+    elif output_format == "json_object":
+        raw_text = "\n".join(raw_lines)
+        try:
+            obj = json.loads(raw_text)
+            if isinstance(obj, dict):
+                records = [obj]
+            else:
+                records = obj  # fallback: treat as array
+        except json.JSONDecodeError:
+            logger.warning("%s: json_object parse failed", tool_name)
+            return 0
+    elif output_format == "nested_json":
+        raw_text = "\n".join(raw_lines)
+        try:
+            obj = json.loads(raw_text)
+            data_path = parser.get("data_path", "")
+            for key in data_path.split("."):
+                if key and isinstance(obj, dict):
+                    obj = obj.get(key, [])
+            records = obj if isinstance(obj, list) else [obj]
+        except (json.JSONDecodeError, AttributeError):
+            logger.warning("%s: nested_json parse failed", tool_name)
+            return 0
+    elif output_format == "lines":
+        line_field = parser.get("line_field", "host")
+        records = []
+        for line in raw_lines:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                records.append({line_field: line})
     else:
-        records = None  # parsed inline below
+        records = None  # parsed inline below (jsonl default)
 
     saved = 0
     iterable = records if records is not None else raw_lines
