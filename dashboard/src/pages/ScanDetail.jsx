@@ -10,7 +10,45 @@ function severityBadge(s) {
   return <span className={`badge badge-${s.toLowerCase()}`}>{s}</span>;
 }
 
+function formatDuration(duration_s, status) {
+  if (duration_s == null) {
+    if (status === "running") {
+      return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#60a5fa" }}>
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: "#60a5fa",
+              display: "inline-block",
+              animation: "pulse-running 1.4s ease-in-out infinite",
+            }}
+          />
+          running…
+        </span>
+      );
+    }
+    return <span style={{ color: "#64748b" }}>—</span>;
+  }
+  if (duration_s < 60) return <span style={{ color: "#94a3b8" }}>{duration_s}s</span>;
+  const m = Math.floor(duration_s / 60);
+  const s = duration_s % 60;
+  return <span style={{ color: "#94a3b8" }}>{m}m {s}s</span>;
+}
+
 const STAGE_ORDER = ["discovery", "enumeration", "vuln_scan"];
+
+const SEVERITY_COLORS = {
+  critical: { bg: "#ef4444", text: "#fff" },
+  high: { bg: "#f97316", text: "#fff" },
+  medium: { bg: "#eab308", text: "#000" },
+  low: { bg: "#3b82f6", text: "#fff" },
+  info: { bg: "#64748b", text: "#fff" },
+};
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
+
+const BREAKDOWN_LIMIT = 25;
 
 export default function ScanDetail({ id, onBack, orgId }) {
   const [scan, setScan] = useState(null);
@@ -26,6 +64,43 @@ export default function ScanDetail({ id, onBack, orgId }) {
   const [findingsTotal, setFindingsTotal] = useState(0);
   const [findingsOffset, setFindingsOffset] = useState(0);
   const FINDINGS_LIMIT = 50;
+
+  // Per-scan findings breakdown state (tools tab section)
+  const [breakdownFindings, setBreakdownFindings] = useState([]);
+  const [breakdownTotal, setBreakdownTotal] = useState(0);
+  const [breakdownOffset, setBreakdownOffset] = useState(0);
+  const [breakdownSeverityCounts, setBreakdownSeverityCounts] = useState({});
+  const [breakdownLoading, setBreakdownLoading] = useState(false);
+
+  async function loadBreakdownFindings(off = 0) {
+    setBreakdownLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set("limit", BREAKDOWN_LIMIT);
+      params.set("offset", off);
+      const data = await api.getScanFindings(id, "?" + params.toString());
+      setBreakdownFindings(data.findings || []);
+      setBreakdownTotal(data.total ?? data.count ?? 0);
+
+      // Build severity counts from all findings returned (re-use full list when offset=0 for accuracy,
+      // but also accumulate from whatever the API returns at the summary level if available)
+      if (data.severity_counts) {
+        setBreakdownSeverityCounts(data.severity_counts);
+      } else if (off === 0) {
+        // Count from the first page only as a best-effort summary
+        const counts = {};
+        (data.findings || []).forEach((f) => {
+          const sev = (f.severity || "info").toLowerCase();
+          counts[sev] = (counts[sev] || 0) + 1;
+        });
+        setBreakdownSeverityCounts(counts);
+      }
+    } catch {
+      // non-fatal — breakdown section stays empty
+    } finally {
+      setBreakdownLoading(false);
+    }
+  }
 
   async function loadFindings(t, s, dom, off = 0) {
     const params = new URLSearchParams();
@@ -53,6 +128,9 @@ export default function ScanDetail({ id, onBack, orgId }) {
         setToolSummary(summaryData.tools || []);
         setTargets(targetsData.targets || []);
         await loadFindings("", "", "");
+        if (scanData.status === "completed") {
+          await loadBreakdownFindings(0);
+        }
       } catch (e) {
         setErr(e.message);
       } finally {
@@ -64,15 +142,17 @@ export default function ScanDetail({ id, onBack, orgId }) {
       try {
         const s = await api.getScan(id);
         setScan(s);
+        // Always refresh tool summary while scan is active so timing/status stay live
+        const sum = await api.getScanToolSummary(id);
+        setToolSummary(sum.tools || []);
         if (s.status === "completed" || s.status === "failed") {
           clearInterval(interval);
-          const [sum, tgt] = await Promise.all([
-            api.getScanToolSummary(id),
-            api.getScanTargets(id),
-          ]);
-          setToolSummary(sum.tools || []);
+          const tgt = await api.getScanTargets(id);
           setTargets(tgt.targets || []);
           await loadFindings(toolFilter, severityFilter, domainFilter);
+          if (s.status === "completed") {
+            await loadBreakdownFindings(0);
+          }
         }
       } catch {}
     }, 5000);
@@ -174,8 +254,8 @@ export default function ScanDetail({ id, onBack, orgId }) {
                               {t.findings_count}
                             </strong>
                           </td>
-                          <td style={{ color: "#64748b", fontSize: 13 }}>
-                            {t.duration_s != null ? `${t.duration_s}s` : "—"}
+                          <td style={{ fontSize: 13 }}>
+                            {formatDuration(t.duration_s, t.status)}
                           </td>
                           <td>
                             {t.findings_count > 0 && (
@@ -195,6 +275,118 @@ export default function ScanDetail({ id, onBack, orgId }) {
               </div>
             );
           })}
+
+          {/* Per-scan findings breakdown section */}
+          <div style={{ marginTop: 8 }}>
+            <h3 style={{ color: "#94a3b8", textTransform: "uppercase", fontSize: 12, letterSpacing: 1, marginBottom: 12 }}>
+              Findings Breakdown
+            </h3>
+            {scan && scan.status !== "completed" ? (
+              <div className="card" style={{ color: "#64748b", textAlign: "center", padding: "24px 16px" }}>
+                Scan in progress — findings will appear when complete.
+              </div>
+            ) : (
+              <div>
+                {/* Severity summary pills */}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+                  {SEVERITY_ORDER.map((sev) => {
+                    const count = breakdownSeverityCounts[sev] || 0;
+                    const colors = SEVERITY_COLORS[sev];
+                    return (
+                      <span
+                        key={sev}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          background: colors.bg,
+                          color: colors.text,
+                          borderRadius: 999,
+                          padding: "3px 12px",
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {sev}
+                        <span style={{
+                          background: "rgba(0,0,0,0.18)",
+                          borderRadius: 999,
+                          padding: "1px 7px",
+                          fontSize: 12,
+                          fontWeight: 700,
+                        }}>
+                          {count}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {/* Paginated findings list (25/page) */}
+                {breakdownLoading ? (
+                  <div className="loading">Loading findings...</div>
+                ) : breakdownFindings.length === 0 ? (
+                  <div className="card" style={{ color: "#64748b", textAlign: "center", padding: "16px" }}>
+                    No findings for this scan.
+                  </div>
+                ) : (
+                  <div className="card" style={{ padding: 0 }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Severity</th>
+                          <th>Title</th>
+                          <th>Tool</th>
+                          <th>Asset</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {breakdownFindings.map((f) => (
+                          <tr key={f.id}>
+                            <td>{severityBadge(f.severity)}</td>
+                            <td style={{ maxWidth: 320, wordBreak: "break-word" }}>{f.title}</td>
+                            <td style={{ fontSize: 12, color: "#94a3b8" }}>{f.tool_name}</td>
+                            <td style={{ fontFamily: "monospace", fontSize: 12, color: "#94a3b8", maxWidth: 200, wordBreak: "break-all" }}>
+                              {f.asset_value || (f.asset_id ? f.asset_id.slice(0, 8) + "…" : "—")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {breakdownTotal > BREAKDOWN_LIMIT && (
+                      <div style={{ display: "flex", gap: 10, marginTop: 14, padding: "0 16px 14px" }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            const o = Math.max(0, breakdownOffset - BREAKDOWN_LIMIT);
+                            setBreakdownOffset(o);
+                            loadBreakdownFindings(o);
+                          }}
+                          disabled={breakdownOffset === 0}
+                        >
+                          Prev
+                        </button>
+                        <span style={{ color: "#64748b", fontSize: 13, alignSelf: "center" }}>
+                          {breakdownOffset + 1}–{Math.min(breakdownOffset + BREAKDOWN_LIMIT, breakdownOffset + breakdownFindings.length)} of {breakdownTotal}
+                        </span>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            const o = breakdownOffset + BREAKDOWN_LIMIT;
+                            setBreakdownOffset(o);
+                            loadBreakdownFindings(o);
+                          }}
+                          disabled={breakdownOffset + BREAKDOWN_LIMIT >= breakdownTotal}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

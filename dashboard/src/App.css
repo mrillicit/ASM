@@ -71,9 +71,16 @@ tr:hover td { background: #1e2235; }
   font-weight: 600;
 }
 .badge-pending  { background: #374151; color: #9ca3af; }
-.badge-running  { background: #1e3a5f; color: #60a5fa; }
+.badge-running  { background: #1e3a5f; color: #60a5fa; animation: pulse-running 1.4s ease-in-out infinite; }
 .badge-completed { background: #14532d; color: #4ade80; }
 .badge-failed   { background: #4c1d1d; color: #f87171; }
+.badge-errored  { background: #4c1d1d; color: #f87171; }
+.badge-skipped  { background: #1e2235; color: #64748b; }
+
+@keyframes pulse-running {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.55; }
+}
 .badge-critical { background: #4c1d1d; color: #f87171; }
 .badge-high     { background: #431407; color: #fb923c; }
 .badge-medium   { background: #3b2c07; color: #fbbf24; }
