@@ -1,0 +1,73 @@
+# Tool Descriptor Schema v1 — sslscan TLS configuration scanner
+# NOTE: output_format is xml_sslscan — a custom parser branch in normalizer.py
+# distinct from the nmap xml parser. sslscan has no --json flag; XML via --xml=- is
+# the only structured output. The normalizer must handle ssltest/protocol/@enabled,
+# ssltest/heartbleed/@vulnerable, and ssltest/renegotiation/@secure elements.
+name: sslscan
+version: "2.1.3"
+enabled: true
+tier: 2
+stage: vuln_scan
+description: "TLS/SSL configuration scanner detecting weak protocols, ciphers, and known vulnerabilities"
+
+execution:
+  image: "shamelesscookie/sslscan:latest"
+  input_type: url
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 120
+  output_format: xml_sslscan
+  mode_profiles:
+    full:
+      args:
+        - "sslscan"
+        - "--xml=-"
+        - "{{target}}"
+    quick:
+      args:
+        - "sslscan"
+        - "--xml=-"
+        - "{{target}}"
+
+output_parser:
+  type: xml_sslscan
+  asset_field: host
+  asset_type: url
+  findings:
+    - finding_type: tls_weak_protocol
+      severity: medium
+      trigger: "protocol[@enabled='1' and (@version='1.0' or @version='1.1')]"
+      title_template: "Weak TLS Protocol Enabled: TLS {{version}} on {{host}}"
+      detail_fields:
+        - version
+        - type
+    - finding_type: heartbleed
+      severity: critical
+      trigger: "heartbleed[@vulnerable='1']"
+      title_template: "Heartbleed Vulnerable: {{host}} ({{sslversion}})"
+      detail_fields:
+        - sslversion
+    - finding_type: insecure_renegotiation
+      severity: medium
+      trigger: "renegotiation[@supported='1' and @secure='0']"
+      title_template: "Insecure TLS Renegotiation Supported on {{host}}"
+      detail_fields:
+        - supported
+        - secure
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 2
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: host
+    metadata.product.name: sslscan

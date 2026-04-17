@@ -1,0 +1,63 @@
+# Tool Descriptor Schema v1 — CORScanner CORS misconfiguration scanner
+name: corscanner
+version: "1.0.0"
+enabled: true
+tier: 2
+stage: vuln_scan
+description: "Fast CORS misconfiguration scanner detecting wildcard origins, credential exposure, and policy bypasses"
+
+execution:
+  image: "redemonbr/corscanner:latest"
+  input_type: url
+  batch_input: true
+  batch_flag: "-i"
+  chunk_size: 50
+  timeout_seconds: 600
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "python"
+        - "cors_scan.py"
+        - "-i"
+        - "{{targets_file}}"
+        - "-t"
+        - "10"
+        - "--json"
+    quick:
+      args:
+        - "python"
+        - "cors_scan.py"
+        - "-i"
+        - "{{targets_file}}"
+        - "-t"
+        - "5"
+        - "--json"
+
+output_parser:
+  type: jsonl
+  asset_field: url
+  asset_type: url
+  finding_type: cors_misconfiguration
+  severity: high
+  title_template: "CORS Misconfiguration: {{class}} on {{url}}"
+  detail_fields:
+    - cors
+    - class
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    http_request.url: url
+    metadata.product.name: corscanner

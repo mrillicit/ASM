@@ -1,0 +1,66 @@
+# Tool Descriptor Schema v1 — subjack subdomain takeover detection
+name: subjack
+version: "1.0.0"
+enabled: true
+tier: 1
+stage: enumeration
+description: "Subdomain takeover detection via fingerprinting dangling CNAMEs"
+
+execution:
+  input_type: domain
+  batch_input: true
+  batch_flag: "-w"
+  chunk_size: 50
+  timeout_seconds: 300
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-w"
+        - "{{targets_file}}"
+        - "-t"
+        - "20"
+        - "-timeout"
+        - "30"
+        - "-json"
+        - "-a"
+    quick:
+      args:
+        - "-w"
+        - "{{targets_file}}"
+        - "-t"
+        - "10"
+        - "-timeout"
+        - "15"
+        - "-json"
+        - "-a"
+
+output_parser:
+  type: jsonl
+  asset_field: subdomain
+  asset_type: domain
+  finding_type: subdomain_takeover
+  severity: high
+  filter_field: vulnerable
+  filter_value: true
+  title_template: "Subdomain Takeover: {{subdomain}}"
+  detail_fields:
+    - vulnerable
+    - response
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: subdomain
+    metadata.product.name: subjack

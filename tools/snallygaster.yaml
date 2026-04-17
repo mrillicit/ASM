@@ -1,0 +1,51 @@
+# Tool Descriptor Schema v1 — snallygaster sensitive file exposure scanner
+name: snallygaster
+version: "0.0.15"
+enabled: true
+tier: 1
+stage: vuln_scan
+description: "Scans web servers for sensitive files and exposed secrets (git repos, keys, backups, etc.)"
+
+execution:
+  input_type: url
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 300
+  output_format: json_array
+  mode_profiles:
+    full:
+      args:
+        - "--json"
+        - "{{target}}"
+    quick:
+      args:
+        - "--json"
+        - "{{target}}"
+
+output_parser:
+  type: json_array
+  asset_field: url
+  asset_type: url
+  finding_type: sensitive_file_exposure
+  severity: high
+  title_template: "Sensitive File Exposed: {{cause}} at {{url}}"
+  detail_fields:
+    - cause
+    - misc
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    http_request.url: url
+    metadata.product.name: snallygaster

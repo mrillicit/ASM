@@ -66,6 +66,20 @@ RUN ARCH=$(uname -m) && \
 # Install dirb wordlists for feroxbuster content discovery
 RUN apt-get update && apt-get install -y --no-install-recommends dirb && rm -rf /var/lib/apt/lists/*
 
+# Install golang for assetfinder + subjack (Sprint 3 T1 binaries)
+RUN apt-get update && apt-get install -y --no-install-recommends golang-go && rm -rf /var/lib/apt/lists/*
+
+# Install assetfinder v0.1.1
+RUN go install github.com/tomnomnom/assetfinder@v0.1.1 && \
+    mv /root/go/bin/assetfinder /usr/local/bin/assetfinder
+
+# Install subjack (no semver tags, use latest)
+RUN go install github.com/haccer/subjack@latest && \
+    mv /root/go/bin/subjack /usr/local/bin/subjack
+
+# Install snallygaster (Python tool)
+RUN pip3 install snallygaster --break-system-packages
+
 WORKDIR /app
 
 COPY requirements.txt .

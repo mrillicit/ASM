@@ -123,6 +123,59 @@ def _parse_nmap_xml(raw_lines: list[str]) -> list[dict]:
     return records
 
 
+def _parse_sslscan_xml(raw_lines: list[str]) -> list[dict]:
+    """Parse sslscan XML output into flat finding dicts, one per issue found."""
+    records = []
+    try:
+        xml_text = "\n".join(raw_lines)
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as e:
+        logger.warning("sslscan XML parse error: %s", e)
+        return records
+
+    for ssltest in root.findall("ssltest"):
+        host = ssltest.get("host", "")
+        port = ssltest.get("port", "")
+
+        # Weak protocol findings (TLS 1.0 or TLS 1.1 enabled)
+        for proto_el in ssltest.findall("protocol"):
+            proto_type = proto_el.get("type", "")
+            proto_version = proto_el.get("version", "")
+            enabled = proto_el.get("enabled", "0")
+            if proto_type == "tls" and proto_version in ("1.0", "1.1") and enabled == "1":
+                records.append({
+                    "host": host,
+                    "port": port,
+                    "finding_type": "tls_weak_protocol",
+                    "protocol": f"TLSv{proto_version}",
+                    "severity": "medium",
+                })
+
+        # Heartbleed finding
+        for hb_el in ssltest.findall("heartbleed"):
+            if hb_el.get("vulnerable", "0") == "1":
+                records.append({
+                    "host": host,
+                    "port": port,
+                    "finding_type": "heartbleed",
+                    "sslversion": hb_el.get("sslversion", ""),
+                    "severity": "critical",
+                })
+
+        # Insecure renegotiation (supported=1 AND secure=0)
+        reneg_el = ssltest.find("renegotiation")
+        if reneg_el is not None:
+            if reneg_el.get("supported", "0") == "1" and reneg_el.get("secure", "0") == "0":
+                records.append({
+                    "host": host,
+                    "port": port,
+                    "finding_type": "insecure_renegotiation",
+                    "severity": "medium",
+                })
+
+    return records
+
+
 async def normalize_output(
     raw_lines: list[str],
     descriptor: dict,
@@ -143,6 +196,8 @@ async def normalize_output(
     # Convert bulk output formats to flat record dicts before main loop
     if output_format == "xml":
         records = _parse_nmap_xml(raw_lines)
+    elif output_format == "xml_sslscan":
+        records = _parse_sslscan_xml(raw_lines)
     elif output_format == "json_object":
         raw_text = "\n".join(raw_lines)
         try:
@@ -208,7 +263,10 @@ async def normalize_output(
             else:
                 actual_asset_type = "domain"
 
-        # Use per-record severity when available (e.g. nuclei info.severity)
+        # Use per-record finding_type when available (e.g. sslscan findings)
+        actual_finding_type = record.get("finding_type") or finding_type
+
+        # Use per-record severity when available (e.g. nuclei info.severity, sslscan)
         actual_severity = (
             record.get("info", {}).get("severity")
             or record.get("severity")
@@ -226,7 +284,7 @@ async def normalize_output(
             template_id  = record.get("template-id") or ""
             matcher_name = record.get("matcher-name") or ""
         fingerprint  = build_fingerprint(
-            tool_name, asset_value, finding_type, template_id, matcher_name
+            tool_name, asset_value, actual_finding_type, template_id, matcher_name
         )
         title = _render_title(title_template, record)
         detail = {f: _get_field(record, f) for f in detail_fields if _get_field(record, f) is not None}
@@ -238,7 +296,7 @@ async def normalize_output(
             asset_id=asset.id,
             scan_run_id=scan_run_id,
             tool_name=tool_name,
-            finding_type=finding_type,
+            finding_type=actual_finding_type,
             title=title,
             fingerprint=fingerprint,
             severity=actual_severity,

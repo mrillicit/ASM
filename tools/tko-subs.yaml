@@ -1,0 +1,58 @@
+# Tool Descriptor Schema v1 — tko-subs subdomain takeover detection
+name: tko-subs
+version: "0.0.1"
+enabled: true
+tier: 1
+stage: enumeration
+description: "Subdomain takeover detection by checking dangling CNAME records against known-vulnerable providers"
+
+execution:
+  input_type: domain
+  batch_input: true
+  batch_flag: "-domains"
+  chunk_size: 50
+  timeout_seconds: 300
+  output_format: jsonl
+  mode_profiles:
+    full:
+      args:
+        - "-domains"
+        - "{{targets_file}}"
+        - "-output"
+        - "/dev/stdout"
+    quick:
+      args:
+        - "-domains"
+        - "{{targets_file}}"
+        - "-output"
+        - "/dev/stdout"
+
+output_parser:
+  type: jsonl
+  asset_field: domain
+  asset_type: domain
+  finding_type: subdomain_takeover
+  severity: high
+  filter_field: vulnerable
+  filter_value: true
+  title_template: "Subdomain Takeover via CNAME: {{domain}}"
+  detail_fields:
+    - cname
+    - vulnerable
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: domain
+    metadata.product.name: tko-subs

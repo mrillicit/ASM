@@ -1,0 +1,49 @@
+# Tool Descriptor Schema v1 — assetfinder passive subdomain discovery
+name: assetfinder
+version: "0.1.1"
+enabled: true
+tier: 1
+stage: discovery
+description: "Passive subdomain discovery using multiple sources"
+
+execution:
+  input_type: domain
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 120
+  output_format: lines
+  mode_profiles:
+    full:
+      args:
+        - "--subs-only"
+        - "{{target}}"
+    quick:
+      args:
+        - "--subs-only"
+        - "{{target}}"
+
+output_parser:
+  type: lines
+  asset_field: host
+  asset_type: domain
+  finding_type: subdomain
+  severity: info
+  title_template: "Subdomain: {{host}}"
+  detail_fields: []
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 4003
+  class_name: "DNS Activity"
+  category_uid: 4
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    src_endpoint.hostname: host
+    metadata.product.name: assetfinder
+    finding.title: "{{title}}"
