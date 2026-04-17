@@ -1,9 +1,15 @@
 """Alembic async env.py."""
 import asyncio
+import os
+import sys
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
+
+# Ensure /app is on sys.path so `from src.models import Base` works inside Docker
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.models import Base
 
@@ -15,7 +21,7 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    url = config.get_main_option("sqlalchemy.url")
+    url = os.environ.get("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -27,7 +33,8 @@ def run_migrations_offline() -> None:
 
 
 async def run_migrations_online() -> None:
-    connectable = create_async_engine(config.get_main_option("sqlalchemy.url"))
+    url = os.environ.get("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
+    connectable = create_async_engine(url)
     async with connectable.connect() as connection:
         await connection.run_sync(_run_sync_migrations)
     await connectable.dispose()

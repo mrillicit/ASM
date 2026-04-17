@@ -156,7 +156,7 @@ async def test_lines_custom_line_field():
 
     captured_assets = []
 
-    async def capture_asset(session, asset_type, asset_value):
+    async def capture_asset(session, org_id, asset_type, asset_value):
         captured_assets.append(asset_value)
         return _mock_asset()
 

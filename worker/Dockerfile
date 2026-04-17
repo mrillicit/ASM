@@ -82,5 +82,7 @@ RUN wget -q https://github.com/projectdiscovery/httpx/releases/download/v1.3.9/h
 
 COPY src/ ./src
 COPY tools/ ./tools
+COPY alembic.ini .
+COPY migrations/ ./migrations
 
 CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]

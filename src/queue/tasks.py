@@ -21,6 +21,7 @@ async def run_scan_task(
     mode: str,
     stages: list[str] | None,
     tools_filter: list[str] | None,
+    org_id_str: str,
 ) -> dict:
     """
     ARQ worker function: executes a scan for the given scan_run_id.
@@ -29,12 +30,14 @@ async def run_scan_task(
     which uses that existing ID instead of creating a new one.
     """
     scan_run_id = uuid.UUID(scan_run_id_str)
-    logger.info("Worker picked up scan job scan_run_id=%s", scan_run_id)
+    org_id = uuid.UUID(org_id_str)
+    logger.info("Worker picked up scan job scan_run_id=%s org_id=%s", scan_run_id, org_id)
 
     async with AsyncSessionLocal() as session:
         try:
             result = await run_scan(
                 targets,
+                org_id,
                 mode=mode,
                 session=session,
                 stages=stages,
@@ -50,6 +53,7 @@ async def run_scan_task(
                 await update_scan_run_status(
                     session,
                     scan_run_id,
+                    org_id,
                     "failed",
                     finished_at=datetime.now(timezone.utc),
                 )

@@ -77,7 +77,7 @@ async def _run_stage(
                 await complete_tool_execution(session, execution.id, status="skipped", error_msg="API key not configured")
                 continue
 
-            count = await normalize_output(raw_lines, descriptor, scan_run_id, session)
+            count = await normalize_output(raw_lines, descriptor, scan_run_id, session, org_id=org_id)
             stage_findings += count
             await complete_tool_execution(session, execution.id, "completed", raw_output=raw_lines)
             logger.info("Stage [%s] tool [%s]: %d findings", stage, tool_name, count)

@@ -217,7 +217,7 @@ async def trigger_scan(body: ScanRequest):
 
     # Pre-create a pending scan_run so we can return its ID immediately
     async with AsyncSessionLocal() as session:
-        scan_run = await create_scan_run(session, mode=body.mode, config={
+        scan_run = await create_scan_run(session, uuid.UUID(body.org_id), mode=body.mode, config={
             "stages": body.stages or [],
             "tools": body.tools or [],
         })

@@ -128,6 +128,7 @@ async def normalize_output(
     descriptor: dict,
     scan_run_id: uuid.UUID,
     session: AsyncSession,
+    org_id: uuid.UUID | None = None,
 ) -> int:
     parser = descriptor["output_parser"]
     output_format = parser.get("type", "jsonl")
@@ -214,7 +215,7 @@ async def normalize_output(
             or severity
         )
 
-        asset = await upsert_asset(session, actual_asset_type, asset_value)
+        asset = await upsert_asset(session, org_id, actual_asset_type, asset_value)
         # Use fingerprint_fields from YAML when present (e.g. port scanners),
         # otherwise fall back to nuclei-style template-id / matcher-name.
         fp_fields = parser.get("fingerprint_fields", [])
@@ -233,6 +234,7 @@ async def normalize_output(
 
         await upsert_finding(
             session=session,
+            org_id=org_id,
             asset_id=asset.id,
             scan_run_id=scan_run_id,
             tool_name=tool_name,
