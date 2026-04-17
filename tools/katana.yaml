@@ -27,6 +27,7 @@ execution:
         - "-timeout"
         - "30"
         - "-no-incognito"
+        - "-jc"
     quick:
       args:
         - "-list"

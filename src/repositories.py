@@ -212,6 +212,7 @@ async def upsert_finding(
                 "title":        pg_insert(Finding).excluded.title,
                 "detail":       pg_insert(Finding).excluded.detail,
                 "ocsf":         pg_insert(Finding).excluded.ocsf,
+                "scan_run_id":  pg_insert(Finding).excluded.scan_run_id,
             },
         )
         .returning(Finding)
