@@ -37,6 +37,13 @@ async def _has_prior_discovery(session: AsyncSession, scan_run_id) -> bool:
     return result.scalar_one_or_none() is not None
 
 
+def _chunk_targets(targets: list, chunk_size: int) -> list[list]:
+    """Split targets into chunks of at most chunk_size."""
+    if chunk_size <= 0:
+        return [targets]
+    return [targets[i:i + chunk_size] for i in range(0, len(targets), chunk_size)]
+
+
 async def _run_stage(
     stage: str,
     tools: list[dict],
@@ -58,9 +65,13 @@ async def _run_stage(
     for descriptor in tools:
         tool_name = descriptor["name"]
         tier = descriptor.get("tier", 1)
+        exec_cfg = descriptor.get("execution", {})
+        chunk_size = int(exec_cfg.get("chunk_size", 200))
+        chunks = _chunk_targets(targets, chunk_size)
 
         execution = await create_tool_execution(
-            session, scan_run_id, tool_name, stage, tier=tier
+            session, scan_run_id, tool_name, stage, tier=tier,
+            chunk_total=len(chunks),
         )
         await session.execute(
             update(ToolExecution)
@@ -70,17 +81,28 @@ async def _run_stage(
         await session.commit()
 
         try:
-            raw_lines = await run_tool(descriptor, targets, scan_run_id, execution.id, session, mode)
+            all_raw_lines: list[str] = []
+            for chunk_idx, chunk in enumerate(chunks):
+                if len(chunks) > 1:
+                    logger.info(
+                        "Stage [%s] tool [%s]: chunk %d/%d (%d targets)",
+                        stage, tool_name, chunk_idx + 1, len(chunks), len(chunk),
+                    )
+                raw_lines = await run_tool(descriptor, chunk, scan_run_id, execution.id, session, mode)
 
-            if raw_lines == ["SKIP_NO_APIKEY"]:
-                logger.info("Skipping %s — optional API key not set", tool_name)
-                await complete_tool_execution(session, execution.id, status="skipped", error_msg="API key not configured")
+                if raw_lines == ["SKIP_NO_APIKEY"]:
+                    logger.info("Skipping %s — optional API key not set", tool_name)
+                    await complete_tool_execution(session, execution.id, status="skipped", error_msg="API key not configured")
+                    break
+                all_raw_lines.extend(raw_lines)
+            else:
+                count = await normalize_output(all_raw_lines, descriptor, scan_run_id, session, org_id=org_id)
+                stage_findings += count
+                await complete_tool_execution(session, execution.id, "completed", raw_output=all_raw_lines)
+                logger.info("Stage [%s] tool [%s]: %d findings (%d chunk(s))", stage, tool_name, count, len(chunks))
                 continue
 
-            count = await normalize_output(raw_lines, descriptor, scan_run_id, session, org_id=org_id)
-            stage_findings += count
-            await complete_tool_execution(session, execution.id, "completed", raw_output=raw_lines)
-            logger.info("Stage [%s] tool [%s]: %d findings", stage, tool_name, count)
+            # SKIP_NO_APIKEY path reaches here
         except Exception as exc:
             logger.error("Stage [%s] tool [%s] failed: %s", stage, tool_name, exc)
             await complete_tool_execution(session, execution.id, "errored", error_msg=str(exc))

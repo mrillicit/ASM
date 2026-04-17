@@ -10,32 +10,52 @@ execution:
   input_type: url
   batch_input: true
   batch_flag: "-l"
-  chunk_size: 100
-  timeout_seconds: 7200
+  chunk_size: 25
+  timeout_seconds: 900
   output_format: jsonl
   mode_profiles:
     full:
       args:
         - "-l"
         - "{{targets_file}}"
-        - "-severity"
-        - "low,medium,high,critical"
-        - "-jsonl"
-        - "-silent"
-        - "-nc"
-        - "-ot"
-    quick:
-      args:
-        - "-l"
-        - "{{targets_file}}"
+        - "-tags"
+        - "cve,misconfig,exposure,takeover,default-login"
         - "-severity"
         - "medium,high,critical"
         - "-jsonl"
         - "-silent"
         - "-nc"
-        - "-ot"
+        - "-c"
+        - "10"
+        - "-bulk-size"
+        - "10"
+        - "-rl"
+        - "50"
+        - "-timeout"
+        - "10"
+        - "-mhe"
+        - "5"
+    quick:
+      args:
+        - "-l"
+        - "{{targets_file}}"
+        - "-tags"
+        - "cve,exposure,takeover"
+        - "-severity"
+        - "high,critical"
+        - "-jsonl"
+        - "-silent"
+        - "-nc"
+        - "-c"
+        - "5"
+        - "-bulk-size"
+        - "5"
+        - "-rl"
+        - "25"
         - "-timeout"
         - "5"
+        - "-mhe"
+        - "3"
 
 output_parser:
   type: jsonl
