@@ -170,6 +170,52 @@ async def test_lines_custom_line_field():
 
 
 # ---------------------------------------------------------------------------
+# json_array format (e.g. snallygaster — entire stdout is one JSON array)
+# ---------------------------------------------------------------------------
+
+async def test_json_array_single_line_array():
+    """json_array: entire stdout is a single-line JSON array → correct finding count."""
+    from src.normalizer import normalize_output
+    payload = [{"host": "a.example.com"}, {"host": "b.example.com"}, {"host": "c.example.com"}]
+    raw_lines = [json.dumps(payload)]   # one line containing the full array
+    descriptor = _descriptor("json_array")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 3
+
+
+async def test_json_array_multiline_pretty_printed():
+    """json_array: pretty-printed array split across multiple lines parses correctly."""
+    from src.normalizer import normalize_output
+    import json as _json
+    payload = [{"host": "x.example.com"}, {"host": "y.example.com"}]
+    raw_lines = _json.dumps(payload, indent=2).splitlines()
+    descriptor = _descriptor("json_array")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 2
+
+
+async def test_json_array_empty_returns_zero():
+    """json_array: empty array [] returns 0 findings without error."""
+    from src.normalizer import normalize_output
+    raw_lines = ["[]"]
+    descriptor = _descriptor("json_array")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock) as ua:
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 0
+    ua.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
 # Regression: json_array (jsonl) still works
 # ---------------------------------------------------------------------------
 

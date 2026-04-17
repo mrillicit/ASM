@@ -33,8 +33,9 @@ output_parser:
   asset_type: domain
   finding_type: subdomain_takeover
   severity: high
-  filter_field: vulnerable
-  filter_value: true
+  record_filter:
+    field: vulnerable
+    value: true
   title_template: "Subdomain Takeover via CNAME: {{domain}}"
   detail_fields:
     - cname

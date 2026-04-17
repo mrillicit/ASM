@@ -209,6 +209,14 @@ async def normalize_output(
         except json.JSONDecodeError:
             logger.warning("%s: json_object parse failed", tool_name)
             return 0
+    elif output_format == "json_array":
+        raw_text = "\n".join(raw_lines)
+        try:
+            obj = json.loads(raw_text)
+            records = obj if isinstance(obj, list) else [obj]
+        except json.JSONDecodeError:
+            logger.warning("%s: json_array parse failed", tool_name)
+            return 0
     elif output_format == "nested_json":
         raw_text = "\n".join(raw_lines)
         try:
@@ -217,6 +225,9 @@ async def normalize_output(
             for key in data_path.split("."):
                 if key and isinstance(obj, dict):
                     obj = obj.get(key, [])
+            if not isinstance(obj, (list, dict)):
+                logger.warning("%s: nested_json data_path resolved to non-object", tool_name)
+                return 0
             records = obj if isinstance(obj, list) else [obj]
         except (json.JSONDecodeError, AttributeError):
             logger.warning("%s: nested_json parse failed", tool_name)
