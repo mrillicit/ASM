@@ -18,10 +18,8 @@ execution:
       args:
         - "-l"
         - "{{targets_file}}"
-        - "-tags"
-        - "cve,misconfig,exposure,takeover,default-login"
         - "-severity"
-        - "medium,high,critical"
+        - "low,medium,high,critical"
         - "-jsonl"
         - "-silent"
         - "-nc"
@@ -39,10 +37,8 @@ execution:
       args:
         - "-l"
         - "{{targets_file}}"
-        - "-tags"
-        - "cve,exposure,takeover"
         - "-severity"
-        - "high,critical"
+        - "medium,high,critical"
         - "-jsonl"
         - "-silent"
         - "-nc"
