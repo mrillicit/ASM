@@ -83,21 +83,56 @@ async def collect_assets_for_stage(
         return targets
 
     if stage == "vuln_scan":
-        # Use discovered domains formatted as URLs (http:// prefix for nuclei)
+        # Nuclei targets = confirmed live HTTP services from pd-httpx (finding_type=http_service)
+        # + domains/IPs promoted from discovery. Katana crawled_endpoint URLs are intentionally
+        # excluded — running nuclei against static assets (JS, CSS, images) wastes scan time
+        # and produces no findings. Deduplicate to unique scheme://host:port origins.
         result = await session.execute(
             select(Asset.value, Asset.type)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
             .where(Asset.org_id == org_id)
+            .where(Asset.type.in_(["domain", "ip", "url"]))
         )
+        from urllib.parse import urlparse
+
         targets = []
+        seen_origins = set()
+
+        def _origin(url: str) -> str:
+            """Return scheme://host:port for deduplication."""
+            try:
+                p = urlparse(url)
+                port = f":{p.port}" if p.port else ""
+                return f"{p.scheme}://{p.hostname}{port}"
+            except Exception:
+                return url
+
         for value, asset_type in result.fetchall():
             if asset_type == "domain":
-                targets.append(f"https://{value}")
+                for scheme in ("https", "http"):
+                    candidate = f"{scheme}://{value}"
+                    origin = _origin(candidate)
+                    if origin not in seen_origins:
+                        seen_origins.add(origin)
+                        targets.append(candidate)
             elif asset_type == "ip":
-                targets.append(value)
+                if value not in seen_origins:
+                    seen_origins.add(value)
+                    targets.append(value)
             else:
-                targets.append(value)
+                # url type — only include if it is a root/origin URL (no path beyond /)
+                # This keeps pd-httpx confirmed services but drops deep katana crawl paths
+                try:
+                    p = urlparse(value)
+                    path = p.path.rstrip("/")
+                    if path in ("", "/"):
+                        origin = _origin(value)
+                        if origin not in seen_origins:
+                            seen_origins.add(origin)
+                            targets.append(value)
+                except Exception:
+                    pass
         return targets
 
     return []
@@ -120,14 +155,19 @@ async def register_discovered_assets(
 
     asset_type = STAGE_ASSET_FEED[stage]["produces"]
 
-    # For enumeration, also promote url-type assets (katana crawled endpoints)
-    # so vuln_scan tools (nuclei) receive the full crawled surface.
+    # For enumeration, promote url-type assets only from pd-httpx (http_service findings),
+    # NOT from katana (crawled_endpoint). Running nuclei against every crawled path
+    # (static JS, CSS, images) wastes scan time and produces no findings.
     asset_types = [asset_type]
+    extra_finding_type_filter = ""
     if stage == "enumeration":
         asset_types = [asset_type, "url"]
+        extra_finding_type_filter = (
+            "AND (a.type != 'url' OR f.finding_type = 'http_service')"
+        )
 
     # Get all assets from findings in this stage that aren't already scan_targets
-    result = await session.execute(text("""
+    result = await session.execute(text(f"""
         SELECT DISTINCT a.id, a.value, a.type
         FROM findings f
         JOIN assets a ON a.id = f.asset_id
@@ -136,6 +176,7 @@ async def register_discovered_assets(
         WHERE f.scan_run_id = :scan_run_id
           AND te.stage = :stage
           AND a.type = ANY(:asset_types)
+          {extra_finding_type_filter}
           AND a.id NOT IN (
               SELECT asset_id FROM scan_targets
               WHERE scan_run_id = :scan_run_id
