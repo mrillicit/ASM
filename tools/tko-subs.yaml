@@ -1,7 +1,9 @@
 # Tool Descriptor Schema v1 — tko-subs subdomain takeover detection
+# DISABLED: tko-subs Go binary fails to compile with modern tablewriter (SetHeader removed).
+# Re-enable once a maintained Docker image or fork is identified.
 name: tko-subs
 version: "0.0.1"
-enabled: true
+enabled: false
 tier: 1
 stage: enumeration
 description: "Subdomain takeover detection by checking dangling CNAME records against known-vulnerable providers"
