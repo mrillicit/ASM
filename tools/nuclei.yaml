@@ -11,7 +11,7 @@ execution:
   batch_input: true
   batch_flag: "-l"
   chunk_size: 10
-  timeout_seconds: 1800
+  timeout_seconds: 7200
   output_format: jsonl
   mode_profiles:
     full:
@@ -33,9 +33,6 @@ execution:
         - "10"
         - "-mhe"
         - "5"
-        - "-hc"
-        - "404,400,403"
-        - "-fhr"
     quick:
       args:
         - "-l"
