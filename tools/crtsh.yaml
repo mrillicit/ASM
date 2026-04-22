@@ -1,0 +1,50 @@
+# Tool Descriptor Schema v1 — crt.sh certificate transparency log search
+name: crtsh
+version: "1.0.0"
+enabled: true
+tier: 1
+stage: discovery
+description: "Passive subdomain discovery via certificate transparency logs (crt.sh)"
+
+execution:
+  type: http_api
+  base_url: "https://crt.sh"
+  endpoints:
+    - path: "/"
+      params:
+        q: "%.{target}"
+        output: "json"
+  method: GET
+  rate_limit_rps: 1
+  timeout_seconds: 30
+  output_format: json_array
+
+output_parser:
+  type: jsonl
+  asset_field: name_value
+  asset_type: domain
+  finding_type: subdomain
+  severity: info
+  title_template: "Subdomain in CT log: {{name_value}}"
+  detail_fields:
+    - issuer_name
+    - not_before
+    - not_after
+    - id
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 5001
+  class_name: "Inventory Info"
+  category_uid: 5
+  activity_id: 2
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: name_value
+    metadata.product.name: crtsh

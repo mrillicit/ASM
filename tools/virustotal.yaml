@@ -1,0 +1,53 @@
+# Tool Descriptor Schema v1 — VirusTotal subdomain/IP discovery
+name: virustotal
+version: "3.0.0"
+enabled: false
+tier: 1
+stage: discovery
+description: "Passive subdomain and IP discovery via VirusTotal API (requires VIRUSTOTAL_API_KEY)"
+
+execution:
+  type: http_api
+  base_url: "https://www.virustotal.com"
+  endpoints:
+    - path: "/api/v3/domains/{target}/subdomains"
+      params:
+        limit: "40"
+  method: GET
+  api_key_header: "x-apikey"
+  api_key_env: "VIRUSTOTAL_API_KEY"
+  rate_limit_rps: 0.067
+  timeout_seconds: 30
+  output_format: nested_json
+  data_path: "data"
+  env_vars:
+    - name: VIRUSTOTAL_API_KEY
+      optional: true
+      fallback_behavior: skip_tool
+
+output_parser:
+  type: jsonl
+  asset_field: id
+  asset_type: domain
+  finding_type: subdomain
+  severity: info
+  title_template: "Subdomain via VirusTotal: {{id}}"
+  detail_fields:
+    - id
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 5001
+  class_name: "Inventory Info"
+  category_uid: 5
+  activity_id: 2
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: id
+    metadata.product.name: virustotal

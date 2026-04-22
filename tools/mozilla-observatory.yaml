@@ -1,0 +1,50 @@
+# Tool Descriptor Schema v1 — Mozilla HTTP Observatory security headers assessment
+name: mozilla-observatory
+version: "2.0.0"
+enabled: false
+tier: 1
+stage: vuln_scan
+description: "HTTP security headers assessment via Mozilla Observatory API (no API key required)"
+
+execution:
+  type: http_api
+  base_url: "https://http-observatory.security.mozilla.org"
+  endpoints:
+    - path: "/api/v1/analyze"
+      params:
+        host: "{target}"
+        rescan: "true"
+        hidden: "true"
+  method: POST
+  rate_limit_rps: 0.5
+  timeout_seconds: 60
+  output_format: json_object
+
+output_parser:
+  type: jsonl
+  asset_field: domain
+  asset_type: url
+  finding_type: security_headers
+  severity: info
+  title_template: "Mozilla Observatory grade {{grade}} for {{domain}}"
+  detail_fields:
+    - grade
+    - score
+    - state
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: domain
+    metadata.product.name: mozilla-observatory

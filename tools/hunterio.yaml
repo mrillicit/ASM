@@ -1,0 +1,59 @@
+# Tool Descriptor Schema v1 — Hunter.io email discovery API
+# NOTE: Disabled — requires HUNTER_IO_API_KEY. Additionally the Hunter.io API
+# passes the key as a query parameter (?api_key=...) which the current http_api
+# executor does not support (it only injects keys via headers). A future executor
+# enhancement is needed to support query-param injection before enabling.
+name: hunterio
+version: "1.0.0"
+enabled: false
+tier: 1
+stage: discovery
+description: "Email address discovery for a domain via the Hunter.io API"
+
+execution:
+  type: http_api
+  base_url: "https://api.hunter.io"
+  endpoints:
+    - path: "/v2/domain-search"
+      params:
+        domain: "{target}"
+  method: GET
+  rate_limit_rps: 0.5
+  timeout_seconds: 30
+  output_format: nested_json
+  data_path: "data.emails"
+  env_vars:
+    - name: HUNTER_IO_API_KEY
+      optional: true
+      fallback_behavior: skip_tool
+
+output_parser:
+  type: jsonl
+  asset_field: value
+  asset_type: email
+  finding_type: email_discovery
+  severity: info
+  title_template: "Email discovered: {{value}}"
+  detail_fields:
+    - first_name
+    - last_name
+    - type
+    - confidence
+    - sources
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 5001
+  class_name: "Inventory Info"
+  category_uid: 5
+  activity_id: 2
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: value
+    metadata.product.name: hunterio

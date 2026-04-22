@@ -1,0 +1,68 @@
+# Tool Descriptor Schema v1 — theHarvester OSINT email & subdomain gatherer
+# NOTE: Docker image is a placeholder — needs pinning to a validated theHarvester image.
+# TheHarvester outputs a JSON object with hosts[] and emails[] arrays; the http_api
+# executor already converts items to JSONL lines. For T2 Docker mode the normalizer
+# must split the JSON object into per-item JSONL.
+name: theharvester
+version: "4.6.0"
+enabled: false
+tier: 2
+stage: discovery
+description: "OSINT email and subdomain harvester using multiple public data sources"
+
+execution:
+  image: "kalilinux/kali-rolling:latest"
+  input_type: domain
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 600
+  output_format: json_object
+  mode_profiles:
+    full:
+      args:
+        - "theHarvester"
+        - "-d"
+        - "{{target}}"
+        - "-b"
+        - "anubis,rapiddns,otx,urlscan"
+        - "-f"
+        - "/exports/{{subdir}}/output"
+    quick:
+      args:
+        - "theHarvester"
+        - "-d"
+        - "{{target}}"
+        - "-b"
+        - "anubis,rapiddns"
+        - "-f"
+        - "/exports/{{subdir}}/output"
+
+output_parser:
+  type: jsonl
+  asset_field: host
+  asset_type: domain
+  finding_type: subdomain
+  severity: info
+  title_template: "TheHarvester discovery: {{host}}"
+  detail_fields:
+    - source
+    - ip
+  # TheHarvester JSON has both hosts[] and emails[] — the normalizer should
+  # emit domain findings from hosts[] and email findings from emails[].
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 5001
+  class_name: "Inventory Info"
+  category_uid: 5
+  activity_id: 2
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: host
+    metadata.product.name: theharvester

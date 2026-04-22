@@ -1,0 +1,60 @@
+# Tool Descriptor Schema v1 — Have I Been Pwned breach check
+# NOTE: Disabled — requires HIBP_API_KEY (paid subscription).
+# Rate limit is 1 request per 15 seconds per HIBP Terms of Service.
+name: hibp
+version: "1.0.0"
+enabled: false
+tier: 1
+stage: vuln_scan
+description: "Check email addresses against the Have I Been Pwned breach database"
+
+execution:
+  type: http_api
+  base_url: "https://haveibeenpwned.com"
+  endpoints:
+    - path: "/api/v3/breachedaccount/{target}"
+      params: {}
+  method: GET
+  rate_limit_rps: 0.067
+  timeout_seconds: 30
+  output_format: json_array
+  api_key_header: "hibp-api-key"
+  api_key_env: "HIBP_API_KEY"
+  headers:
+    user-agent: "ASM-Platform"
+  env_vars:
+    - name: HIBP_API_KEY
+      optional: true
+      fallback_behavior: skip_tool
+
+output_parser:
+  type: jsonl
+  asset_field: Name
+  asset_type: url
+  finding_type: data_breach
+  severity: high
+  title_template: "Data breach: {{Name}} ({{Domain}})"
+  detail_fields:
+    - Title
+    - Domain
+    - BreachDate
+    - PwnCount
+    - DataClasses
+    - IsVerified
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: Name
+    metadata.product.name: hibp

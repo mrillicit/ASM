@@ -1,0 +1,52 @@
+# Tool Descriptor Schema v1 — SSL Labs TLS grade assessment
+name: ssllabs
+version: "3.0.0"
+enabled: false
+tier: 1
+stage: vuln_scan
+description: "TLS/SSL configuration assessment via SSL Labs API (no API key required)"
+
+execution:
+  type: http_api
+  base_url: "https://api.ssllabs.com"
+  endpoints:
+    - path: "/api/v3/analyze"
+      params:
+        host: "{target}"
+        publish: "off"
+        startNew: "on"
+        all: "done"
+        ignoreMismatch: "on"
+  method: GET
+  rate_limit_rps: 0.1
+  timeout_seconds: 180
+  output_format: json_object
+
+output_parser:
+  type: jsonl
+  asset_field: host
+  asset_type: url
+  finding_type: tls_grade
+  severity: info
+  title_template: "TLS grade {{grade}} for {{host}}"
+  detail_fields:
+    - grade
+    - statusMessage
+    - ipAddress
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    src_endpoint.hostname: host
+    metadata.product.name: ssllabs
