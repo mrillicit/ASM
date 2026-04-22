@@ -90,7 +90,7 @@ async def test_upsert_asset_executes_and_commits(async_session):
         from src.repositories import upsert_asset
         result = await upsert_asset(async_session, org_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), type_="domain", value="example.com")
     async_session.execute.assert_called_once()
-    async_session.commit.assert_called_once()
+    async_session.commit.assert_not_called()  # commit moved to caller (engine after normalize_output)
     assert result == mock_asset
 
 

@@ -37,8 +37,24 @@ async def client():
 # Health
 # ---------------------------------------------------------------------------
 
-async def test_health(client):
-    resp = await client.get("/health")
+async def test_health():
+    mock_session = AsyncMock()
+    mock_pool = AsyncMock()
+    mock_pool.ping = AsyncMock(return_value=True)
+
+    with (
+        patch("src.api.AsyncSessionLocal") as mock_factory,
+        patch("src.api.arq.create_pool", new_callable=AsyncMock),
+    ):
+        mock_ctx = MagicMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_ctx.__aexit__ = AsyncMock(return_value=False)
+        mock_factory.return_value = mock_ctx
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            app.state.redis_pool = mock_pool
+            resp = await c.get("/health")
+
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
 

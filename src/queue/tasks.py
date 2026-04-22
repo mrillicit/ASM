@@ -2,16 +2,25 @@
 import logging
 import os
 import uuid
+from datetime import datetime, timezone
 
 from arq.connections import RedisSettings
 
 from ..database import AsyncSessionLocal
+from .. import engine
 from ..engine import run_scan
 from ..repositories import update_scan_run_status
+
+# Enable per-tool DB sessions for parallel execution (ARCH-6)
+engine.async_session_factory = AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 async def run_scan_task(
@@ -47,21 +56,19 @@ async def run_scan_task(
             logger.info("Scan job completed scan_run_id=%s", scan_run_id)
             return result
         except Exception as exc:
-            logger.error("Scan job failed scan_run_id=%s: %s", scan_run_id, exc)
+            logger.error("Scan task %s failed: %s", scan_run_id, exc)
             try:
-                from datetime import datetime, timezone
-                await update_scan_run_status(
-                    session,
-                    scan_run_id,
-                    org_id,
-                    "failed",
-                    finished_at=datetime.now(timezone.utc),
-                )
-            except Exception as update_exc:
-                logger.error(
-                    "Failed to mark scan_run %s as failed: %s", scan_run_id, update_exc
-                )
+                async with AsyncSessionLocal() as err_session:
+                    await update_scan_run_status(err_session, scan_run_id, org_id, "failed", finished_at=_utcnow())
+            except Exception as status_exc:
+                logger.error("Failed to mark scan %s as failed: %s", scan_run_id, status_exc)
             raise
+
+
+async def on_job_abort(ctx):
+    # ARQ calls this when a job is aborted/timed-out
+    job_id = ctx.get("job_id")
+    logger.warning("Job aborted: %s", job_id)
 
 
 class WorkerSettings:
@@ -71,3 +78,4 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(REDIS_URL)
     max_jobs = 4
     job_timeout = 86400   # 24h max per scan job (nuclei full scans can run hours)
+    on_job_abort = on_job_abort
