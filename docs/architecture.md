@@ -1,7 +1,7 @@
 # ASM Platform — Architecture
 
-> **Last updated**: 2026-04-14
-> **Test suite**: 136 tests, 0 failures
+> **Last updated**: 2026-04-22
+> **Test suite**: 208 tests, 0 failures
 
 ---
 
@@ -35,19 +35,24 @@ All 9 tools run **inside Docker containers** — either as Tier 1 binaries in th
 │  Auth: require_api_key()  →  401 if header missing or wrong             │
 │  Validation: Pydantic field_validators  →  422 on bad input             │
 │                                                                         │
-│  POST  /scans                  create ScanRun + enqueue to Redis        │
+│  POST  /scans            [202] create ScanRun + enqueue to Redis        │
 │  GET   /scans/{id}             ScanRun status + total_findings          │
 │  GET   /scans/{id}/findings    paginated findings (?tool,?severity,?domain)│
 │  GET   /scans/{id}/targets     seed + discovered assets for scan        │
 │  GET   /scans/{id}/tool_summary per-tool stats (status, duration, count)│
+│  GET   /scans/{id}/progress    per-stage tool completion counts         │
 │  GET   /assets                 paginated Asset list (?type=domain|ip|url)│
 │  GET   /assets/{id}/findings   all findings for one asset               │
 │  POST  /assets                 pre-seed asset inventory                 │
-│  GET   /findings               global (?severity,?tool,?domain,?asset) │
-│                                returns count (page) + total (all rows) │
+│  GET   /findings               global (?severity,?tool,?domain,?asset, │
+│                                ?status) + count (page) + total (all)   │
+│  PATCH /findings/{id}/status   update finding lifecycle status          │
 │  GET   /tools                  tool registry list                       │
 │  PATCH /tools/{name}           enable / disable a tool                  │
-│  GET   /health                 liveness probe (no auth)                 │
+│  GET   /orgs                   list organizations                       │
+│  POST  /orgs                   create organization                      │
+│  GET   /orgs/{id}              get organization by id                   │
+│  GET   /health                 liveness probe: DB + Redis checks        │
 └──────────────────┬──────────────────────────────────────────────────────┘
                    │  enqueue_job("run_scan_task", ...) → Redis
                    ▼
@@ -106,8 +111,9 @@ All 9 tools run **inside Docker containers** — either as Tier 1 binaries in th
 │                       │                    │                            │
 │  STAGE_ORDER:         │                    │  • Reads tools/*.yaml      │
 │   discovery           │                    │  • Validates required keys │
-│   enumeration         │                    │  • Skips enabled: false    │
-│   vuln_scan           │                    │  • Returns list sorted by  │
+│   permutation         │                    │  • Skips enabled: false    │
+│   enumeration         │                    │  • Returns list sorted by  │
+│   vuln_scan           │                    │    tier then name          │
 │                       │                    │    tier then name          │
 │  collect_assets_for_stage():               │                            │
 │   discovery  → seed domains/IPs/URLs       │  Active descriptors (9):   │

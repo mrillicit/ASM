@@ -245,7 +245,7 @@ async def test_api_scan_stage_filter_in_response(client):
             "stages": ["discovery"],
         }, headers=AUTH)
 
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     data = resp.json()
     assert "discovery" in data["message"]
 
@@ -269,7 +269,7 @@ async def test_api_scan_vuln_only_returns_warning(client):
             "stages": ["vuln_scan"],
         }, headers=AUTH)
 
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     data = resp.json()
     assert len(data["warnings"]) > 0
 
@@ -313,7 +313,7 @@ async def test_api_scan_multi_target_message(client):
             "org_id": "00000000-0000-0000-0000-000000000001", "targets": ["a.com", "b.com", "c.com"],
         }, headers=AUTH)
 
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     assert "3 target(s)" in resp.json()["message"]
 
 

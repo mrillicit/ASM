@@ -69,6 +69,14 @@ async def get_session() -> AsyncSession:
         yield session
 
 
+def parse_uuid(value: str, param_name: str = "id") -> uuid.UUID:
+    """Parse a UUID string, raising 400 on failure."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid {param_name}")
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -155,6 +163,10 @@ class AssetSeedRequest(BaseModel):
         return v
 
 
+class FindingStatusUpdate(BaseModel):
+    status: str
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -220,10 +232,7 @@ async def list_orgs(session: AsyncSession = Depends(get_session)):
 
 @app.get("/orgs/{org_id}", dependencies=[Depends(require_api_key)])
 async def get_org(org_id: str, session: AsyncSession = Depends(get_session)):
-    try:
-        org_uuid = uuid.UUID(org_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid org_id")
+    org_uuid = parse_uuid(org_id, "org_id")
     result = await session.execute(select(Organization).where(Organization.id == org_uuid))
     org = result.scalar_one_or_none()
     if not org:
@@ -235,7 +244,7 @@ async def get_org(org_id: str, session: AsyncSession = Depends(get_session)):
     }
 
 
-@app.post("/scans", dependencies=[Depends(require_api_key)])
+@app.post("/scans", dependencies=[Depends(require_api_key)], status_code=202)
 async def trigger_scan(body: ScanRequest):
     from .repositories import create_scan_run
 
@@ -285,16 +294,8 @@ async def get_scan(
     session: AsyncSession = Depends(get_session),
     org_id: str | None = Query(None),
 ):
-    try:
-        run_uuid = uuid.UUID(scan_run_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
-    org_uuid = None
-    if org_id is not None:
-        try:
-            org_uuid = uuid.UUID(org_id)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid org_id")
+    run_uuid = parse_uuid(scan_run_id, "scan_run_id")
+    org_uuid = parse_uuid(org_id, "org_id") if org_id is not None else None
 
     stmt = select(ScanRun).where(ScanRun.id == run_uuid)
     if org_uuid is not None:
@@ -330,16 +331,8 @@ async def get_scan_targets(
 ):
     """Return all seed + discovered assets for this scan run."""
     from .models import ScanTarget
-    try:
-        run_uuid = uuid.UUID(scan_run_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
-    org_uuid = None
-    if org_id is not None:
-        try:
-            org_uuid = uuid.UUID(org_id)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid org_id")
+    run_uuid = parse_uuid(scan_run_id, "scan_run_id")
+    org_uuid = parse_uuid(org_id, "org_id") if org_id is not None else None
 
     scan_stmt = select(ScanRun).where(ScanRun.id == run_uuid)
     if org_uuid is not None:
@@ -372,10 +365,7 @@ async def get_scan_tool_summary(
 ):
     """Return per-tool execution stats and finding counts for a scan run."""
     from .models import ToolExecution
-    try:
-        run_uuid = uuid.UUID(scan_run_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+    run_uuid = parse_uuid(scan_run_id, "scan_run_id")
 
     result = await session.execute(
         text("""
@@ -418,10 +408,8 @@ async def get_findings(
     domain: str | None = Query(None),
     org_id: str | None = Query(None),
 ):
-    try:
-        run_uuid = uuid.UUID(scan_run_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+    run_uuid = parse_uuid(scan_run_id, "scan_run_id")
+    org_uuid = parse_uuid(org_id, "org_id") if org_id is not None else None
 
     query = (
         select(Finding, Asset.value.label("asset_value"), Asset.type.label("asset_type"))
@@ -435,11 +423,7 @@ async def get_findings(
         query = query.where(Finding.severity == severity)
     if domain:
         query = query.where(Asset.value.ilike(f"%{domain}%"))
-    if org_id is not None:
-        try:
-            org_uuid = uuid.UUID(org_id)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid org_id")
+    if org_uuid is not None:
         query = query.where(Asset.org_id == org_uuid)
 
     count_query = (
@@ -454,8 +438,8 @@ async def get_findings(
         count_query = count_query.where(Finding.severity == severity)
     if domain:
         count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
-    if org_id is not None:
-        count_query = count_query.where(Asset.org_id == uuid.UUID(org_id))
+    if org_uuid is not None:
+        count_query = count_query.where(Asset.org_id == org_uuid)
 
     total_result = await session.execute(count_query)
     total = total_result.scalar()
@@ -503,11 +487,7 @@ async def list_assets(
     if type_filter:
         query = query.where(Asset.type == type_filter)
     if org_id is not None:
-        try:
-            org_uuid = uuid.UUID(org_id)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid org_id")
-        query = query.where(Asset.org_id == org_uuid)
+        query = query.where(Asset.org_id == parse_uuid(org_id, "org_id"))
     result = await session.execute(query)
     assets = result.scalars().all()
     return {
@@ -533,10 +513,7 @@ async def get_asset_findings(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    try:
-        asset_uuid = uuid.UUID(asset_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid asset_id")
+    asset_uuid = parse_uuid(asset_id, "asset_id")
 
     result = await session.execute(
         select(Finding)
@@ -677,26 +654,20 @@ async def list_findings(
 @app.patch("/findings/{finding_id}/status", dependencies=[Depends(require_api_key)])
 async def patch_finding_status(
     finding_id: uuid.UUID,
-    body: dict,
+    body: FindingStatusUpdate,
     session: AsyncSession = Depends(get_session),
     org_id: str | None = Query(None),
 ):
     if org_id is None:
         raise HTTPException(status_code=422, detail="org_id query parameter required")
+    org_uuid = parse_uuid(org_id, "org_id")
     try:
-        org_uuid = uuid.UUID(org_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid org_id")
-    status = body.get("status")
-    if not status:
-        raise HTTPException(status_code=422, detail="status field required")
-    try:
-        updated = await update_finding_status(session, org_uuid, finding_id, status)
+        updated = await update_finding_status(session, org_uuid, finding_id, body.status)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     if not updated:
         raise HTTPException(status_code=404, detail="Finding not found")
-    return {"id": str(finding_id), "status": status}
+    return {"id": str(finding_id), "status": body.status}
 
 
 @app.get("/scans/{scan_id}/progress", dependencies=[Depends(require_api_key)])

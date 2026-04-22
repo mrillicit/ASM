@@ -269,6 +269,7 @@ async def update_finding_status(
 # --- ToolRegistry ---
 
 async def sync_tool_registry(session: AsyncSession, tools: list[dict]) -> None:
+    """Upsert all tool descriptors in a single transaction."""
     for tool in tools:
         stmt = (
             pg_insert(ToolRegistry)
@@ -281,4 +282,5 @@ async def sync_tool_registry(session: AsyncSession, tools: list[dict]) -> None:
             )
         )
         await session.execute(stmt)
-    await session.commit()
+    if tools:
+        await session.commit()

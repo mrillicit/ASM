@@ -296,9 +296,8 @@ async def test_scan_request_valid_org_id(client):
             headers=AUTH,
         )
 
-    # 200 if org_id field already exists and is accepted; could be 422 if field
-    # not yet added and Pydantic rejects unknown extra fields (depends on model config).
-    assert resp.status_code in (200, 422)
+    # 202 Accepted when scan is successfully queued
+    assert resp.status_code == 202
 
 
 # ---------------------------------------------------------------------------

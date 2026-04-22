@@ -115,7 +115,7 @@ async def test_trigger_scan_success(client, mock_session_ctx):
             headers=AUTH,
         )
 
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     data = resp.json()
     assert data["status"] == "pending"
     assert "scan_run_id" in data
