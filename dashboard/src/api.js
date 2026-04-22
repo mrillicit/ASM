@@ -27,6 +27,7 @@ export const api = {
   getAssetFindings: (id) => req(`/assets/${id}/findings`),
   // Findings
   listFindings: (params = "") => req(`/findings${params}`),
+  updateFindingStatus: (id, status) => req(`/findings/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
   // Tools
   listTools: () => req("/tools"),
   patchTool: (name, enabled) => req(`/tools/${name}`, { method: "PATCH", body: JSON.stringify({ enabled }) }),

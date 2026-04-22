@@ -1,0 +1,76 @@
+# Tool Descriptor Schema v1 — WPScan WordPress vulnerability scanner
+name: wpscan
+version: "3.8.25"
+enabled: true
+tier: 2
+stage: vuln_scan
+description: "WordPress vulnerability scanner — enumerates plugins, themes, users and checks for known CVEs"
+
+gate:
+  required_tech: "WordPress"
+  required_tech_consensus: 2
+
+execution:
+  type: docker
+  image: "wpscanteam/wpscan:3.8.25"
+  input_type: url
+  batch_input: false
+  chunk_size: 25
+  timeout_seconds: 300
+  output_format: json_object
+  env_vars:
+    - name: WPSCAN_API_TOKEN
+      optional: true
+      fallback_behavior: run_without_vulndb
+  mode_profiles:
+    full:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--format"
+        - "json"
+        - "--output"
+        - "{{output_file}}"
+        - "--no-update"
+        - "--disable-tls-checks"
+    quick:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--format"
+        - "json"
+        - "--output"
+        - "{{output_file}}"
+        - "--no-update"
+        - "--disable-tls-checks"
+        - "--enumerate"
+        - "vp"
+
+output_parser:
+  type: json_object
+  asset_field: target_url
+  asset_type: url
+  finding_type: cms_vulnerability
+  severity: medium
+  title_template: "WordPress vulnerability: {{target_url}}"
+  detail_fields:
+    - version
+    - interesting_findings
+    - plugins
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    http_request.url: target_url
+    metadata.product.name: wpscan

@@ -1,12 +1,77 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
+const STATUS_COLORS = {
+  open: "#ef4444",
+  acknowledged: "#eab308",
+  resolved: "#22c55e",
+  false_positive: "#6b7280",
+};
+const STATUSES = ["open", "acknowledged", "resolved", "false_positive"];
+
 const SEVERITIES = ["", "critical", "high", "medium", "low", "info"];
 const TOOLS = ["", "subfinder", "dnsx", "pd-httpx", "naabu", "katana", "nmap", "gowitness", "feroxbuster", "nuclei"];
 
 function severityBadge(s) {
   if (!s) return <span className="badge badge-info">info</span>;
   return <span className={`badge badge-${s.toLowerCase()}`}>{s}</span>;
+}
+
+function StatusBadge({ finding, onUpdated }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const status = finding.status || "open";
+
+  async function handleChange(e) {
+    const newStatus = e.target.value;
+    setBusy(true);
+    try {
+      await api.updateFindingStatus(finding.id, newStatus);
+      onUpdated();
+    } catch (_) {
+      // ignore — list will not refresh but badge reverts visually on next load
+    } finally {
+      setBusy(false);
+      setEditing(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <select
+        autoFocus
+        value={status}
+        disabled={busy}
+        onChange={handleChange}
+        onBlur={() => setEditing(false)}
+        style={{ fontSize: 12, padding: "2px 4px" }}
+      >
+        {STATUSES.map((s) => (
+          <option key={s} value={s}>{s.replace("_", " ")}</option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <span
+      onClick={() => setEditing(true)}
+      title="Click to change status"
+      style={{
+        cursor: "pointer",
+        background: STATUS_COLORS[status] || "#6b7280",
+        color: "#fff",
+        borderRadius: 4,
+        padding: "2px 8px",
+        fontSize: 11,
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+        userSelect: "none",
+      }}
+    >
+      {status.replace("_", " ")}
+    </span>
+  );
 }
 
 export default function Findings({ orgId }) {
@@ -17,10 +82,11 @@ export default function Findings({ orgId }) {
   const [severity, setSeverity] = useState("");
   const [tool, setTool] = useState("");
   const [domain, setDomain] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const LIMIT = 50;
 
-  async function load(sev, t, dom, off) {
+  async function load(sev, t, dom, st, off) {
     setLoading(true);
     setErr(null);
     try {
@@ -29,6 +95,7 @@ export default function Findings({ orgId }) {
       if (sev) params.set("severity", sev);
       if (t) params.set("tool", t);
       if (dom) params.set("domain", dom);
+      if (st) params.set("status", st);
       params.set("limit", LIMIT);
       params.set("offset", off);
       const qs = params.toString() ? "?" + params.toString() : "";
@@ -42,10 +109,10 @@ export default function Findings({ orgId }) {
     }
   }
 
-  useEffect(() => { load(severity, tool, domain, 0); setOffset(0); }, [severity, tool, domain, orgId]);
+  useEffect(() => { load(severity, tool, domain, statusFilter, 0); setOffset(0); }, [severity, tool, domain, statusFilter, orgId]);
 
-  function prevPage() { const o = Math.max(0, offset - LIMIT); setOffset(o); load(severity, tool, domain, o); }
-  function nextPage() { const o = offset + LIMIT; setOffset(o); load(severity, tool, domain, o); }
+  function prevPage() { const o = Math.max(0, offset - LIMIT); setOffset(o); load(severity, tool, domain, statusFilter, o); }
+  function nextPage() { const o = offset + LIMIT; setOffset(o); load(severity, tool, domain, statusFilter, o); }
 
   return (
     <div>
@@ -75,6 +142,13 @@ export default function Findings({ orgId }) {
             style={{ background: "#1a1d27", border: "1px solid #2d3148", borderRadius: 6, color: "#e2e8f0", padding: "6px 10px", fontSize: 14, width: 180 }}
           />
         </div>
+        <div>
+          <label>Status</label>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
+          </select>
+        </div>
         <div style={{ alignSelf: "flex-end", color: "#64748b", fontSize: 13 }}>
           {total} finding{total !== 1 ? "s" : ""}
         </div>
@@ -98,6 +172,7 @@ export default function Findings({ orgId }) {
                 <th>Asset</th>
                 <th>Confidence</th>
                 <th>Last Seen</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -110,6 +185,7 @@ export default function Findings({ orgId }) {
                   <td style={{ fontFamily: "monospace", fontSize: 12, maxWidth: 200, wordBreak: "break-all" }}>{f.asset_value || f.asset_id?.slice(0, 8) + "…"}</td>
                   <td>{f.confidence}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{f.last_seen ? new Date(f.last_seen).toLocaleDateString() : "—"}</td>
+                  <td><StatusBadge finding={f} onUpdated={() => load(severity, tool, domain, statusFilter, offset)} /></td>
                 </tr>
               ))}
             </tbody>

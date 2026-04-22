@@ -33,7 +33,6 @@ async def upsert_asset(
         .returning(Asset)
     )
     result = await session.execute(stmt)
-    await session.commit()
     return result.scalar_one()
 
 
@@ -224,9 +223,47 @@ async def upsert_finding(
         await session.execute(
             update(Finding).where(Finding.id == finding.id).values(confidence=new_conf)
         )
-    await session.commit()
     await session.refresh(finding)
     return finding
+
+
+async def get_findings(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    status: str | None = None,
+) -> list[Finding]:
+    """Return all findings for an org, optionally filtered by status."""
+    query = select(Finding).where(Finding.org_id == org_id)
+    if status is not None:
+        query = query.where(Finding.status == status)
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def update_finding_status(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    status: str,
+) -> bool:
+    """Update finding status. Returns True if found and updated, False if not found."""
+    from datetime import datetime, timezone
+    valid = {'open', 'acknowledged', 'resolved', 'false_positive'}
+    if status not in valid:
+        raise ValueError(f"Invalid status: {status}")
+    result = await session.execute(
+        select(Finding)
+        .where(Finding.id == finding_id)
+        .where(Finding.org_id == org_id)
+    )
+    finding = result.scalar_one_or_none()
+    if finding is None:
+        return False
+    finding.status = status
+    if status == 'resolved':
+        finding.resolved_at = datetime.now(timezone.utc)
+    await session.commit()
+    return True
 
 
 # --- ToolRegistry ---

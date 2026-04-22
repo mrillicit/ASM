@@ -14,8 +14,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .database import AsyncSessionLocal
-from .models import Asset, Finding, Organization, ScanRun
-from .repositories import upsert_asset
+from .models import Asset, Finding, Organization, ScanRun, ToolExecution
+from .repositories import update_finding_status, upsert_asset
 from .stage_gate import STAGE_ORDER
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
@@ -27,6 +27,8 @@ API_KEY = os.environ.get("API_KEY", "changeme")
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    if API_KEY == "changeme":
+        logger.warning("WARNING: API_KEY is set to the default 'changeme'. Set the API_KEY environment variable before production use.")
     application.state.redis_pool = await arq.create_pool(
         RedisSettings.from_dsn(REDIS_URL)
     )
@@ -87,12 +89,20 @@ class ScanRequest(BaseModel):
             raise ValueError("org_id must be a valid UUID")
         return v
 
-    @field_validator("targets")
+    @field_validator("targets", mode="before")
     @classmethod
-    def targets_not_empty(cls, v: list[str]) -> list[str]:
-        if not v:
+    def sanitize_and_validate_targets(cls, v: list) -> list[str]:
+        if not isinstance(v, list) or not v:
             raise ValueError("targets must not be empty")
-        return v
+        sanitized = []
+        for t in v:
+            if isinstance(t, str):
+                t = t.replace("\n", "").replace("\r", "").replace("\x00", "").strip()
+                if t:
+                    sanitized.append(t)
+        if not sanitized:
+            raise ValueError("targets must not be empty")
+        return sanitized
 
     @field_validator("mode")
     @classmethod
@@ -150,8 +160,22 @@ class AssetSeedRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 @app.get("/health")
-async def health():
-    return {"status": "ok", "service": "asm-platform"}
+async def health(session: AsyncSession = Depends(get_session)):
+    checks: dict[str, str] = {}
+    try:
+        await session.execute(text("SELECT 1"))
+        checks["db"] = "ok"
+    except Exception as exc:
+        checks["db"] = f"error: {exc}"
+    try:
+        pool = app.state.redis_pool
+        await pool.ping()
+        checks["redis"] = "ok"
+    except Exception as exc:
+        checks["redis"] = f"error: {exc}"
+    overall = "ok" if all(v == "ok" for v in checks.values()) else "degraded"
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"status": overall, "service": "asm-platform", **checks}, status_code=200 if overall == "ok" else 503)
 
 
 # ---------------------------------------------------------------------------
@@ -265,13 +289,17 @@ async def get_scan(
         run_uuid = uuid.UUID(scan_run_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+    org_uuid = None
     if org_id is not None:
         try:
-            uuid.UUID(org_id)
+            org_uuid = uuid.UUID(org_id)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid org_id")
 
-    result = await session.execute(select(ScanRun).where(ScanRun.id == run_uuid))
+    stmt = select(ScanRun).where(ScanRun.id == run_uuid)
+    if org_uuid is not None:
+        stmt = stmt.where(ScanRun.org_id == org_uuid)
+    result = await session.execute(stmt)
     scan_run = result.scalar_one_or_none()
     if not scan_run:
         raise HTTPException(status_code=404, detail="Scan run not found")
@@ -298,6 +326,7 @@ async def get_scan(
 async def get_scan_targets(
     scan_run_id: str,
     session: AsyncSession = Depends(get_session),
+    org_id: str | None = Query(None),
 ):
     """Return all seed + discovered assets for this scan run."""
     from .models import ScanTarget
@@ -305,6 +334,19 @@ async def get_scan_targets(
         run_uuid = uuid.UUID(scan_run_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid scan_run_id")
+    org_uuid = None
+    if org_id is not None:
+        try:
+            org_uuid = uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
+
+    scan_stmt = select(ScanRun).where(ScanRun.id == run_uuid)
+    if org_uuid is not None:
+        scan_stmt = scan_stmt.where(ScanRun.org_id == org_uuid)
+    scan_result = await session.execute(scan_stmt)
+    if scan_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Scan run not found")
 
     result = await session.execute(
         select(Asset, ScanTarget.origin)
@@ -540,6 +582,7 @@ async def list_findings(
     asset: str | None = Query(None),
     domain: str | None = Query(None),
     org_id: str | None = Query(None),
+    status: str | None = Query(None),
 ):
     org_uuid: uuid.UUID | None = None
     if org_id is not None:
@@ -569,6 +612,8 @@ async def list_findings(
         query = query.where(Asset.value.ilike(f"%{domain}%"))
     if org_uuid is not None:
         query = query.where(Asset.org_id == org_uuid)
+    if status is not None:
+        query = query.where(Finding.status == status)
 
     # Count query (same filters, no limit/offset)
     count_query = (
@@ -590,6 +635,8 @@ async def list_findings(
         count_query = count_query.where(Asset.value.ilike(f"%{domain}%"))
     if org_uuid is not None:
         count_query = count_query.where(Asset.org_id == org_uuid)
+    if status is not None:
+        count_query = count_query.where(Finding.status == status)
 
     total_result = await session.execute(count_query)
     total = total_result.scalar()
@@ -618,10 +665,97 @@ async def list_findings(
                 "fingerprint": f.fingerprint,
                 "first_seen": f.first_seen.isoformat() if f.first_seen else None,
                 "last_seen": f.last_seen.isoformat() if f.last_seen else None,
+                "status": f.status,
+                "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
                 "detail": f.detail,
             }
             for f, asset_value, asset_type in rows
         ],
+    }
+
+
+@app.patch("/findings/{finding_id}/status", dependencies=[Depends(require_api_key)])
+async def patch_finding_status(
+    finding_id: uuid.UUID,
+    body: dict,
+    session: AsyncSession = Depends(get_session),
+    org_id: str | None = Query(None),
+):
+    if org_id is None:
+        raise HTTPException(status_code=422, detail="org_id query parameter required")
+    try:
+        org_uuid = uuid.UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid org_id")
+    status = body.get("status")
+    if not status:
+        raise HTTPException(status_code=422, detail="status field required")
+    try:
+        updated = await update_finding_status(session, org_uuid, finding_id, status)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return {"id": str(finding_id), "status": status}
+
+
+@app.get("/scans/{scan_id}/progress", dependencies=[Depends(require_api_key)])
+async def get_scan_progress(
+    scan_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    org_id: str | None = Query(None),
+):
+    """Return per-stage tool completion counts for a scan run."""
+    org_uuid: uuid.UUID | None = None
+    if org_id:
+        try:
+            org_uuid = uuid.UUID(org_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid org_id")
+
+    # Verify scan run exists (and belongs to org if provided)
+    scan_query = select(ScanRun).where(ScanRun.id == scan_id)
+    if org_uuid is not None:
+        scan_query = scan_query.where(ScanRun.org_id == org_uuid)
+    scan_result = await session.execute(scan_query)
+    scan_run = scan_result.scalar_one_or_none()
+    if scan_run is None:
+        raise HTTPException(status_code=404, detail="Scan run not found")
+
+    # Aggregate tool executions by stage and status
+    exec_result = await session.execute(
+        select(ToolExecution.stage, ToolExecution.status, func.count().label("n"))
+        .where(ToolExecution.scan_run_id == scan_id)
+        .group_by(ToolExecution.stage, ToolExecution.status)
+    )
+    rows = exec_result.all()
+
+    # Build stage map: {stage: {status: count}}
+    by_stage: dict[str, dict[str, int]] = {}
+    for stage, status, n in rows:
+        by_stage.setdefault(stage, {})
+        by_stage[stage][status] = n
+
+    stages_progress = []
+    for stage in STAGE_ORDER:
+        counts = by_stage.get(stage, {})
+        total = sum(counts.values())
+        done = counts.get("completed", 0) + counts.get("skipped", 0) + counts.get("errored", 0)
+        stages_progress.append({
+            "stage": stage,
+            "total_tools": total,
+            "completed": counts.get("completed", 0),
+            "skipped": counts.get("skipped", 0),
+            "errored": counts.get("errored", 0),
+            "running": counts.get("running", 0),
+            "pending": counts.get("pending", 0),
+            "done": done,
+        })
+
+    return {
+        "scan_run_id": str(scan_id),
+        "status": scan_run.status,
+        "stages": stages_progress,
     }
 
 
@@ -634,11 +768,13 @@ async def seed_assets(
     if not body.assets:
         raise HTTPException(status_code=400, detail="assets list must not be empty")
 
+    org_uuid = uuid.UUID(body.org_id) if body.org_id else uuid.UUID("00000000-0000-0000-0000-000000000001")
+
     seeded = []
-    async with AsyncSessionLocal() as db:
-        for item in body.assets:
-            asset = await upsert_asset(db, item.type, item.value)
-            seeded.append({"id": str(asset.id), "type": asset.type, "value": asset.value})
+    for item in body.assets:
+        asset = await upsert_asset(session, org_uuid, item.type, item.value)
+        seeded.append({"id": str(asset.id), "type": asset.type, "value": asset.value})
+    await session.commit()
 
     return {"seeded": len(seeded), "assets": seeded}
 

@@ -1,0 +1,59 @@
+# Tool Descriptor Schema v1 — JoomScan Joomla vulnerability scanner
+name: joomscan
+version: "0.0.7"
+enabled: true
+tier: 2
+stage: vuln_scan
+description: "Joomla vulnerability scanner — detects Joomla version, extensions and known vulnerabilities"
+
+gate:
+  required_tech: "Joomla"
+  required_tech_consensus: 2
+
+execution:
+  type: docker
+  image: "tuxotron/joomscan:latest"
+  input_type: url
+  batch_input: false
+  chunk_size: 25
+  timeout_seconds: 300
+  output_format: lines
+  mode_profiles:
+    full:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--output"
+        - "/output/joomscan.txt"
+    quick:
+      args:
+        - "--url"
+        - "{{target}}"
+        - "--output"
+        - "/output/joomscan.txt"
+
+output_parser:
+  type: lines
+  line_field: value
+  asset_field: value
+  asset_type: url
+  finding_type: cms_vulnerability
+  severity: medium
+  title_template: "Joomla finding: {{value}}"
+  detail_fields: []
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 3
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    metadata.product.name: joomscan

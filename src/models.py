@@ -39,12 +39,17 @@ class Asset(Base):
     type = Column(String(50), nullable=False)
     value = Column(Text, nullable=False)
     tags = Column(JSONB, nullable=False, default=dict)
+    asset_metadata = Column('metadata', JSONB, nullable=True)
     created_at = Column(TS, nullable=False, default=_utcnow)
     updated_at = Column(TS, nullable=False, default=_utcnow, onupdate=_utcnow)
     organization = relationship("Organization", back_populates="assets")
     scan_targets = relationship("ScanTarget", back_populates="asset")
     findings = relationship("Finding", back_populates="asset")
-    __table_args__ = (UniqueConstraint("org_id", "type", "value", name="uq_asset_org_type_value"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "type", "value", name="uq_asset_org_type_value"),
+        Index("ix_assets_org_id", "org_id"),
+        Index("ix_assets_value", "value"),
+    )
 
 
 class ScanRun(Base):
@@ -62,6 +67,9 @@ class ScanRun(Base):
     scan_targets = relationship("ScanTarget", back_populates="scan_run")
     tool_executions = relationship("ToolExecution", back_populates="scan_run")
     findings = relationship("Finding", back_populates="scan_run")
+    __table_args__ = (
+        Index("ix_scan_runs_org_id", "org_id"),
+    )
 
 
 @event.listens_for(ScanRun.status, "set")
@@ -118,6 +126,8 @@ class Finding(Base):
     source_count = Column(Integer, nullable=False, default=1)
     confidence = Column(String(10), nullable=False, default="low")
     sources = Column(JSONB, nullable=False, default=list)
+    status = Column(String(20), nullable=False, default='open')
+    resolved_at = Column(TS, nullable=True)
     first_seen = Column(TS, nullable=False, default=_utcnow)
     last_seen = Column(TS, nullable=False, default=_utcnow)
     organization = relationship("Organization", back_populates="findings")
@@ -128,6 +138,9 @@ class Finding(Base):
         Index("idx_findings_ocsf", "ocsf", postgresql_using="gin"),
         Index("idx_findings_scan_run", "scan_run_id"),
         Index("idx_findings_asset", "asset_id"),
+        Index("ix_findings_org_id", "org_id"),
+        Index("ix_findings_severity", "severity"),
+        Index("ix_findings_status", "status"),
     )
 
 
