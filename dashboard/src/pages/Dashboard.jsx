@@ -43,6 +43,20 @@ export default function Dashboard({ onNavigate, orgId }) {
                 {stats.health.status === "ok" ? "UP" : "DOWN"}
               </div>
               <div className="stat-label">API Status</div>
+              {(stats.health.db || stats.health.redis) && (
+                <div style={{ marginTop: 6, fontSize: 11, color: "#64748b", display: "flex", gap: 8, justifyContent: "center" }}>
+                  {stats.health.db && (
+                    <span style={{ color: stats.health.db === "ok" ? "#4ade80" : "#f87171" }}>
+                      db:{stats.health.db === "ok" ? "ok" : "err"}
+                    </span>
+                  )}
+                  {stats.health.redis && (
+                    <span style={{ color: stats.health.redis === "ok" ? "#4ade80" : "#f87171" }}>
+                      redis:{stats.health.redis === "ok" ? "ok" : "err"}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <div className="card">

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 
 const MODES = ["full", "quick"];
-const STAGES = ["discovery", "enumeration", "vuln_scan"];
+const STAGES = ["discovery", "permutation", "enumeration", "vuln_scan"];
 
 function statusBadge(s) {
   return <span className={`badge badge-${s}`}>{s}</span>;

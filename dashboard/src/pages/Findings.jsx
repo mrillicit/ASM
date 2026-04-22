@@ -17,7 +17,7 @@ function severityBadge(s) {
   return <span className={`badge badge-${s.toLowerCase()}`}>{s}</span>;
 }
 
-function StatusBadge({ finding, onUpdated }) {
+function StatusBadge({ finding, orgId, onUpdated }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const status = finding.status || "open";
@@ -26,7 +26,7 @@ function StatusBadge({ finding, onUpdated }) {
     const newStatus = e.target.value;
     setBusy(true);
     try {
-      await api.updateFindingStatus(finding.id, newStatus);
+      await api.updateFindingStatus(finding.id, newStatus, orgId);
       onUpdated();
     } catch (_) {
       // ignore — list will not refresh but badge reverts visually on next load
@@ -185,7 +185,7 @@ export default function Findings({ orgId }) {
                   <td style={{ fontFamily: "monospace", fontSize: 12, maxWidth: 200, wordBreak: "break-all" }}>{f.asset_value || f.asset_id?.slice(0, 8) + "…"}</td>
                   <td>{f.confidence}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{f.last_seen ? new Date(f.last_seen).toLocaleDateString() : "—"}</td>
-                  <td><StatusBadge finding={f} onUpdated={() => load(severity, tool, domain, statusFilter, offset)} /></td>
+                  <td><StatusBadge finding={f} orgId={orgId} onUpdated={() => load(severity, tool, domain, statusFilter, offset)} /></td>
                 </tr>
               ))}
             </tbody>

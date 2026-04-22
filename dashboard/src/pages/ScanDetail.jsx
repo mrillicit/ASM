@@ -37,7 +37,7 @@ function formatDuration(duration_s, status) {
   return <span style={{ color: "#94a3b8" }}>{m}m {s}s</span>;
 }
 
-const STAGE_ORDER = ["discovery", "enumeration", "vuln_scan"];
+const STAGE_ORDER = ["discovery", "permutation", "enumeration", "vuln_scan"];
 
 const SEVERITY_COLORS = {
   critical: { bg: "#ef4444", text: "#fff" },
@@ -122,7 +122,7 @@ export default function ScanDetail({ id, onBack, orgId }) {
         const [scanData, summaryData, targetsData] = await Promise.all([
           api.getScan(id),
           api.getScanToolSummary(id),
-          api.getScanTargets(id),
+          api.getScanTargets(id, orgId),
         ]);
         setScan(scanData);
         setToolSummary(summaryData.tools || []);
@@ -147,7 +147,7 @@ export default function ScanDetail({ id, onBack, orgId }) {
         setToolSummary(sum.tools || []);
         if (s.status === "completed" || s.status === "failed") {
           clearInterval(interval);
-          const tgt = await api.getScanTargets(id);
+          const tgt = await api.getScanTargets(id, orgId);
           setTargets(tgt.targets || []);
           await loadFindings(toolFilter, severityFilter, domainFilter);
           if (s.status === "completed") {

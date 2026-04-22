@@ -19,7 +19,7 @@ export const api = {
   getScan: (id) => req(`/scans/${id}`),
   triggerScan: (body) => req("/scans", { method: "POST", body: JSON.stringify(body) }),
   getScanFindings: (id, params = "") => req(`/scans/${id}/findings${params}`),
-  getScanTargets: (id) => req(`/scans/${id}/targets`),
+  getScanTargets: (id, orgId) => req(`/scans/${id}/targets${orgId ? `?org_id=${orgId}` : ""}`),
   getScanToolSummary: (id) => req(`/scans/${id}/tool_summary`),
   // Assets
   listAssets: (params = "") => req(`/assets${params}`),
@@ -27,7 +27,7 @@ export const api = {
   getAssetFindings: (id) => req(`/assets/${id}/findings`),
   // Findings
   listFindings: (params = "") => req(`/findings${params}`),
-  updateFindingStatus: (id, status) => req(`/findings/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  updateFindingStatus: (id, status, orgId) => req(`/findings/${id}/status${orgId ? `?org_id=${orgId}` : ""}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   // Tools
   listTools: () => req("/tools"),
   patchTool: (name, enabled) => req(`/tools/${name}`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
