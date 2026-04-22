@@ -80,6 +80,23 @@ RUN go install github.com/haccer/subjack@latest && \
 # Install snallygaster (Python tool)
 RUN pip3 install snallygaster --break-system-packages
 
+# Install cloudscraper (Sprint 6 — CloudFlare origin IP discovery)
+RUN pip3 install cloudscraper==1.2.71 --break-system-packages
+COPY worker/cloudscraper-origin.py /usr/local/bin/cloudscraper-origin
+RUN chmod +x /usr/local/bin/cloudscraper-origin
+
+# Install altdns (Sprint 6 — permutation stage)
+RUN wget -q https://github.com/infosec-au/altdns/archive/refs/heads/master.tar.gz \
+         -O /tmp/altdns.tar.gz && \
+    pip3 install /tmp/altdns.tar.gz --break-system-packages && \
+    rm /tmp/altdns.tar.gz
+
+
+# altdns wordlist
+RUN mkdir -p /usr/share/wordlists && \
+    wget -q https://raw.githubusercontent.com/infosec-au/altdns/master/words.txt \
+         -O /usr/share/wordlists/altdns-words.txt
+
 WORKDIR /app
 
 COPY requirements.txt .

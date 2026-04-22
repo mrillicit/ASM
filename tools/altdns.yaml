@@ -1,0 +1,52 @@
+# Tool Descriptor Schema v1 — altdns DNS permutation and alteration
+name: altdns
+version: "1.0.2"
+enabled: true
+tier: 1
+stage: permutation
+description: "DNS permutation and alteration to discover subdomains via mutation of known names"
+
+execution:
+  input_type: domain
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 300
+  output_format: lines
+  mode_profiles:
+    full:
+      args:
+        - "-i"
+        - "{{target}}"
+        - "-w"
+        - "/usr/share/wordlists/altdns-words.txt"
+        - "-o"
+        - "{{output_file}}"
+        - "-r"
+        - "-s"
+        - "{{output_file}}"
+    quick:
+      args:
+        - "-i"
+        - "{{target}}"
+        - "-w"
+        - "/usr/share/wordlists/altdns-words.txt"
+        - "-o"
+        - "{{output_file}}"
+        - "-r"
+        - "-s"
+        - "{{output_file}}"
+
+output_parser:
+  type: lines
+  line_field: value
+  asset_field: value
+  asset_type: domain
+  finding_type: subdomain_discovered
+  severity: info
+  title_template: "Permuted subdomain: {{value}}"
+  detail_fields: []
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0

@@ -11,12 +11,16 @@ from .repositories import add_scan_target, upsert_asset
 logger = logging.getLogger(__name__)
 
 # Ordered pipeline stages — each gates the next
-STAGE_ORDER = ["discovery", "enumeration", "vuln_scan"]
+STAGE_ORDER = ["discovery", "permutation", "enumeration", "vuln_scan"]
 
 # Maps which asset types each stage produces that the next stage consumes
 STAGE_ASSET_FEED: dict[str, dict] = {
     "discovery": {
         "produces": "domain",   # subfinder outputs domains
+        "next_consumes": "domain",
+    },
+    "permutation": {
+        "produces": "domain",   # permutation outputs domains
         "next_consumes": "domain",
     },
     "enumeration": {
@@ -57,6 +61,16 @@ async def collect_assets_for_stage(
         )
         return [row[0] for row in result.fetchall()]
 
+    if stage == "permutation":
+        result = await session.execute(
+            select(Asset.value)
+            .join(ScanTarget, ScanTarget.asset_id == Asset.id)
+            .where(ScanTarget.scan_run_id == scan_run_id)
+            .where(Asset.org_id == org_id)
+            .where(Asset.type == "domain")
+        )
+        return [row[0] for row in result.fetchall()]
+
     if stage == "enumeration":
         # Use all domain, ip, and url assets linked to this scan (seed + discovered).
         # Bare domains are promoted to http:// URLs so URL-input tools (katana,
@@ -83,18 +97,21 @@ async def collect_assets_for_stage(
         return targets
 
     if stage == "vuln_scan":
-        # Nuclei targets = confirmed live HTTP services from pd-httpx (finding_type=http_service)
-        # + domains/IPs promoted from discovery. Katana crawled_endpoint URLs are intentionally
-        # excluded — running nuclei against static assets (JS, CSS, images) wastes scan time
-        # and produces no findings. Deduplicate to unique scheme://host:port origins.
+        # Nuclei targets = ONLY confirmed live HTTP services (url-type assets registered
+        # from pd-httpx http_service findings). Domain/IP promotion is intentionally
+        # excluded — unconfirmed domains slow nuclei drastically and produce no extra findings
+        # since pd-httpx already confirmed the live services. Katana crawled_endpoint URLs
+        # are excluded by register_discovered_assets (http_service filter). Deduplicate
+        # to unique scheme://host:port origins.
+        from urllib.parse import urlparse
+
         result = await session.execute(
-            select(Asset.value, Asset.type)
+            select(Asset.value)
             .join(ScanTarget, ScanTarget.asset_id == Asset.id)
             .where(ScanTarget.scan_run_id == scan_run_id)
             .where(Asset.org_id == org_id)
-            .where(Asset.type.in_(["domain", "ip", "url"]))
+            .where(Asset.type == "url")
         )
-        from urllib.parse import urlparse
 
         targets = []
         seen_origins = set()
@@ -108,31 +125,19 @@ async def collect_assets_for_stage(
             except Exception:
                 return url
 
-        for value, asset_type in result.fetchall():
-            if asset_type == "domain":
-                for scheme in ("https", "http"):
-                    candidate = f"{scheme}://{value}"
-                    origin = _origin(candidate)
-                    if origin not in seen_origins:
-                        seen_origins.add(origin)
-                        targets.append(candidate)
-            elif asset_type == "ip":
-                if value not in seen_origins:
-                    seen_origins.add(value)
+        for (value,) in result.fetchall():
+            # Only include root/origin URLs — drops deep katana crawl paths
+            try:
+                p = urlparse(value)
+                path = p.path.rstrip("/")
+                if path not in ("", "/"):
+                    continue
+                origin = _origin(value)
+                if origin not in seen_origins:
+                    seen_origins.add(origin)
                     targets.append(value)
-            else:
-                # url type — only include if it is a root/origin URL (no path beyond /)
-                # This keeps pd-httpx confirmed services but drops deep katana crawl paths
-                try:
-                    p = urlparse(value)
-                    path = p.path.rstrip("/")
-                    if path in ("", "/"):
-                        origin = _origin(value)
-                        if origin not in seen_origins:
-                            seen_origins.add(origin)
-                            targets.append(value)
-                except Exception:
-                    pass
+            except Exception:
+                pass
         return targets
 
     return []
@@ -150,7 +155,7 @@ async def register_discovered_assets(
     Returns the count of newly registered assets.
     """
     # Only discovery and enumeration feed the next stage
-    if stage not in ("discovery", "enumeration"):
+    if stage not in ("discovery", "permutation", "enumeration"):
         return 0
 
     asset_type = STAGE_ASSET_FEED[stage]["produces"]
@@ -160,7 +165,11 @@ async def register_discovered_assets(
     # (static JS, CSS, images) wastes scan time and produces no findings.
     asset_types = [asset_type]
     extra_finding_type_filter = ""
-    if stage == "enumeration":
+    if stage == "discovery":
+        # Also promote email assets found by theHarvester/Hunter.io so they
+        # become scan targets for HIBP in vuln_scan.
+        asset_types = [asset_type, "email"]
+    elif stage == "enumeration":
         asset_types = [asset_type, "url"]
         extra_finding_type_filter = (
             "AND (a.type != 'url' OR f.finding_type = 'http_service')"

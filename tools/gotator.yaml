@@ -1,0 +1,47 @@
+# Tool Descriptor Schema v1 — gotator DNS permutation for subdomain discovery
+name: gotator
+version: "1.1"
+enabled: false
+tier: 1
+stage: permutation
+description: "DNS permutation tool for subdomain discovery through name mutation"
+
+execution:
+  input_type: domain
+  batch_input: true
+  chunk_size: 50
+  timeout_seconds: 300
+  output_format: lines
+  mode_profiles:
+    full:
+      args:
+        - "-sub"
+        - "{{targets_file}}"
+        - "-depth"
+        - "1"
+        - "-numbers"
+        - "3"
+        - "-md"
+        - "-silent"
+    quick:
+      args:
+        - "-sub"
+        - "{{targets_file}}"
+        - "-depth"
+        - "1"
+        - "-silent"
+
+output_parser:
+  type: lines
+  line_field: value
+  asset_field: value
+  asset_type: domain
+  finding_type: subdomain_discovered
+  severity: info
+  title_template: "Permuted subdomain: {{value}}"
+  detail_fields: []
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0

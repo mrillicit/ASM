@@ -17,8 +17,8 @@ from src.stage_gate import (
 # STAGE_ORDER
 # ---------------------------------------------------------------------------
 
-def test_stage_order_is_three_stages():
-    assert STAGE_ORDER == ["discovery", "enumeration", "vuln_scan"]
+def test_stage_order_is_four_stages():
+    assert STAGE_ORDER == ["discovery", "permutation", "enumeration", "vuln_scan"]
 
 
 def test_stages_before_discovery():
@@ -26,11 +26,11 @@ def test_stages_before_discovery():
 
 
 def test_stages_before_enumeration():
-    assert stages_before("enumeration") == ["discovery"]
+    assert stages_before("enumeration") == ["discovery", "permutation"]
 
 
 def test_stages_before_vuln_scan():
-    assert stages_before("vuln_scan") == ["discovery", "enumeration"]
+    assert stages_before("vuln_scan") == ["discovery", "permutation", "enumeration"]
 
 
 def test_stages_before_unknown():
@@ -68,7 +68,7 @@ def test_group_tools_multiple_tools_same_stage():
 
 def test_group_tools_empty():
     result = group_tools_by_stage([])
-    assert result == {"discovery": [], "enumeration": [], "vuln_scan": []}
+    assert result == {"discovery": [], "permutation": [], "enumeration": [], "vuln_scan": []}
 
 
 def test_group_tools_preserves_stage_order_keys():
@@ -123,20 +123,26 @@ async def test_collect_assets_enumeration_returns_domains():
 
 
 @pytest.mark.asyncio
-async def test_collect_assets_vuln_scan_adds_https_prefix():
+async def test_collect_assets_vuln_scan_uses_confirmed_urls_only():
+    """vuln_scan targets = only url-type assets (pd-httpx confirmed services), not raw domains/IPs."""
     session = AsyncMock()
     scan_run_id = uuid.uuid4()
 
     mock_result = MagicMock()
+    # Only url-type assets are returned — pd-httpx confirmed HTTP services
     mock_result.fetchall.return_value = [
-        ("example.com", "domain"),
-        ("192.168.1.1", "ip"),
+        ("https://example.com",),
+        ("https://sub.example.com",),
+        ("https://example.com/api/v1/users",),  # deep path — should be excluded
     ]
     session.execute = AsyncMock(return_value=mock_result)
 
     targets = await collect_assets_for_stage(session, scan_run_id, uuid.UUID("00000000-0000-0000-0000-000000000001"), "vuln_scan")
+    # Root URLs included
     assert "https://example.com" in targets
-    assert "192.168.1.1" in targets
+    assert "https://sub.example.com" in targets
+    # Deep katana crawl paths excluded
+    assert "https://example.com/api/v1/users" not in targets
 
 
 @pytest.mark.asyncio

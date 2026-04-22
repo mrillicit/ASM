@@ -1,0 +1,50 @@
+# Tool Descriptor Schema v1 — cloudscraper CloudFlare origin IP discovery
+name: cloudscraper
+version: "1.2.71"
+enabled: true
+tier: 1
+stage: discovery
+description: "Discovers origin IPs behind CloudFlare-protected domains using cloudscraper bypass + DNS probing"
+
+execution:
+  input_type: domain
+  batch_input: false
+  chunk_size: 10
+  timeout_seconds: 60
+  output_format: jsonl
+  executable: cloudscraper-origin
+  mode_profiles:
+    full:
+      args:
+        - "{{target}}"
+    quick:
+      args:
+        - "{{target}}"
+
+output_parser:
+  type: jsonl
+  asset_field: value
+  asset_type: ip
+  finding_type: origin_ip_discovered
+  severity: info
+  title_template: "CloudFlare origin IP discovered: {{value}} (via {{source}})"
+  detail_fields:
+    - source
+    - type
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
+
+ocsf:
+  class_uid: 2004
+  class_name: "Detection Finding"
+  category_uid: 2
+  activity_id: 1
+  severity_id: 1
+  status_id: 1
+  field_mappings:
+    finding.title: "{{title}}"
+    dst_endpoint.ip: value
+    metadata.product.name: cloudscraper

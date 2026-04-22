@@ -1,0 +1,40 @@
+# Tool Descriptor Schema v1 — lazys3 S3 bucket enumeration
+name: lazys3
+version: "0.2.0"
+enabled: false
+tier: 2
+stage: discovery
+description: "S3 bucket enumeration — discovers publicly accessible cloud storage assets"
+
+execution:
+  type: docker
+  image: "kalilinux/kali-rolling:latest"
+  command:
+    - "bash"
+    - "-c"
+    - "lazys3 {target} 2>/dev/null | tee /output/lazys3.json"
+  output_format: lines
+  input_type: domain
+  batch_input: false
+  chunk_size: 1
+  timeout_seconds: 120
+  mode_profiles:
+    full:
+      args: []
+    quick:
+      args: []
+
+output_parser:
+  type: lines
+  line_field: value
+  asset_field: value
+  asset_type: cloud_asset
+  finding_type: exposed_cloud_storage
+  severity: medium
+  title_template: "Exposed S3 bucket: {{value}}"
+  detail_fields: []
+
+error_handling:
+  on_timeout: skip
+  on_nonzero_exit: skip
+  max_retries: 0
