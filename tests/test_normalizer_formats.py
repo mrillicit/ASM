@@ -215,6 +215,43 @@ async def test_json_array_empty_returns_zero():
     ua.assert_not_called()
 
 
+async def test_json_array_per_target_multiple_lines():
+    """json_array: per-target runs produce one JSON array per line (snallygaster pattern).
+    All arrays must be flattened and all items saved as findings.
+    """
+    from src.normalizer import normalize_output
+    # snallygaster run against 3 targets: 2 with findings, 1 empty
+    raw_lines = [
+        json.dumps([{"host": "a.example.com"}, {"host": "b.example.com"}]),
+        json.dumps([]),
+        json.dumps([{"host": "c.example.com"}]),
+    ]
+    descriptor = _descriptor("json_array")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 3
+
+
+async def test_json_array_per_target_mixed_with_empty_lines():
+    """json_array: empty lines between per-target results are ignored."""
+    from src.normalizer import normalize_output
+    raw_lines = [
+        json.dumps([{"host": "x.example.com"}]),
+        "",
+        json.dumps([{"host": "y.example.com"}, {"host": "z.example.com"}]),
+    ]
+    descriptor = _descriptor("json_array")
+
+    with patch("src.normalizer.upsert_asset", new_callable=AsyncMock, return_value=_mock_asset()), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 3
+
+
 # ---------------------------------------------------------------------------
 # Regression: json_array (jsonl) still works
 # ---------------------------------------------------------------------------
@@ -284,3 +321,50 @@ async def test_xml_format_still_works():
 
     # Only open ports: 80 and 443 — port 22 is closed and should be excluded
     assert count == 2
+
+
+# ---------------------------------------------------------------------------
+# crt.sh wildcard and multivalue name_value handling
+# ---------------------------------------------------------------------------
+
+async def test_wildcard_domain_stripped():
+    """name_value '*.example.com' is stripped to 'example.com'."""
+    from src.normalizer import normalize_output
+    raw_lines = [json.dumps({"name_value": "*.example.com", "issuer_name": "Let's Encrypt"})]
+    descriptor = _descriptor("jsonl", asset_field="name_value")
+
+    captured = []
+
+    async def capture(session, org_id, asset_type, asset_value):
+        captured.append(asset_value)
+        return _mock_asset()
+
+    with patch("src.normalizer.upsert_asset", side_effect=capture), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 1
+    assert "example.com" in captured
+    assert "*.example.com" not in captured
+
+
+async def test_multiline_name_value_uses_first_non_wildcard():
+    """name_value with newline-separated names picks the first non-wildcard entry."""
+    from src.normalizer import normalize_output
+    # crt.sh sometimes returns "*.example.com\nexample.com" as name_value
+    raw_lines = [json.dumps({"name_value": "*.example.com\nexample.com", "issuer_name": "DigiCert"})]
+    descriptor = _descriptor("jsonl", asset_field="name_value")
+
+    captured = []
+
+    async def capture(session, org_id, asset_type, asset_value):
+        captured.append(asset_value)
+        return _mock_asset()
+
+    with patch("src.normalizer.upsert_asset", side_effect=capture), \
+         patch("src.normalizer.upsert_finding", new_callable=AsyncMock, return_value=MagicMock()):
+        count = await normalize_output(raw_lines, descriptor, uuid.uuid4(), _mock_session())
+
+    assert count == 1
+    assert "example.com" in captured
+    assert "*.example.com" not in captured

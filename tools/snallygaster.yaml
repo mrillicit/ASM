@@ -12,6 +12,7 @@ execution:
   chunk_size: 1
   timeout_seconds: 300
   output_format: json_array
+  input_transform: url_to_host
   mode_profiles:
     full:
       args:

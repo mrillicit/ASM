@@ -455,3 +455,38 @@ async def test_env_vars_t2_docker_passes_dash_e_flag():
     assert "-e" in cmd_str and "DOCKER_API_KEY" in cmd_str, (
         f"Expected '-e DOCKER_API_KEY=...' in docker command, got: {cmd_str}"
     )
+
+
+# ---------------------------------------------------------------------------
+# input_transform: url_to_host (snallygaster fix)
+# ---------------------------------------------------------------------------
+
+def test_url_to_host_strips_scheme_and_path():
+    """url_to_host: https://example.com/path → example.com"""
+    from src.tool_executor import _apply_input_transform
+    result = _apply_input_transform(
+        ["https://example.com/some/path", "http://other.com", "https://foo.bar.com:8443/x"],
+        "url_to_host",
+    )
+    assert result == ["example.com", "other.com", "foo.bar.com:8443"]
+
+
+def test_url_to_host_passthrough_when_no_scheme():
+    """url_to_host: bare hostname passes through unchanged."""
+    from src.tool_executor import _apply_input_transform
+    result = _apply_input_transform(["brokencrystals.com", "sub.example.com"], "url_to_host")
+    assert result == ["brokencrystals.com", "sub.example.com"]
+
+
+def test_no_transform_passthrough():
+    """No input_transform: targets unchanged."""
+    from src.tool_executor import _apply_input_transform
+    targets = ["https://example.com", "brokencrystals.com"]
+    assert _apply_input_transform(targets, None) == targets
+
+
+def test_url_to_host_filters_empty():
+    """url_to_host: entries that reduce to empty string are dropped."""
+    from src.tool_executor import _apply_input_transform
+    result = _apply_input_transform(["https://", "http://"], "url_to_host")
+    assert result == []

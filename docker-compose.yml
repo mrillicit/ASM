@@ -84,7 +84,7 @@ services:
     restart: unless-stopped
     command: python -m arq src.queue.tasks.WorkerSettings
     deploy:
-      replicas: 4
+      replicas: ${ARQ_WORKER_REPLICAS:-4}
 
   dashboard:
     image: node:20-alpine

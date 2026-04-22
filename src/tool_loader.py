@@ -47,6 +47,19 @@ def _load_yaml(path: Path) -> dict[str, Any] | None:
         if missing:
             logger.error("Tool descriptor %s missing required fields: %s", path.name, missing)
             return None
+        # Deep structural validation
+        exec_cfg = descriptor.get("execution", {})
+        mode_profiles = exec_cfg.get("mode_profiles", {})
+        if exec_cfg.get("type") != "http_api":
+            if "full" not in mode_profiles:
+                logger.error("Tool %s missing execution.mode_profiles.full — skipping", descriptor.get("name"))
+                return None
+            if not isinstance(mode_profiles["full"].get("args", None), list):
+                logger.error("Tool %s execution.mode_profiles.full.args must be a list — skipping", descriptor.get("name"))
+                return None
+        output_parser = descriptor.get("output_parser", {})
+        if not output_parser.get("asset_field") and not output_parser.get("finding_type"):
+            logger.warning("Tool %s output_parser has neither asset_field nor finding_type", descriptor.get("name"))
         return descriptor
     except yaml.YAMLError as e:
         logger.error("Failed to parse %s: %s", path.name, e)

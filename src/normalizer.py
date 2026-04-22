@@ -210,13 +210,29 @@ async def normalize_output(
             logger.warning("%s: json_object parse failed", tool_name)
             return 0
     elif output_format == "json_array":
-        raw_text = "\n".join(raw_lines)
-        try:
-            obj = json.loads(raw_text)
-            records = obj if isinstance(obj, list) else [obj]
-        except json.JSONDecodeError:
-            logger.warning("%s: json_array parse failed", tool_name)
-            return 0
+        # Each raw_line may be a complete JSON array (per-target batch_input:false tools)
+        # or all lines together form one array (single-run tools). Try per-line first.
+        records = []
+        for line in raw_lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, list):
+                    records.extend(obj)
+                else:
+                    records.append(obj)
+            except json.JSONDecodeError:
+                pass
+        if not records and raw_lines:
+            # Fallback: try joining all lines as one JSON blob
+            try:
+                obj = json.loads("\n".join(raw_lines))
+                records = obj if isinstance(obj, list) else [obj]
+            except json.JSONDecodeError:
+                logger.warning("%s: json_array parse failed", tool_name)
+                return 0
     elif output_format == "nested_json":
         raw_text = "\n".join(raw_lines)
         try:
@@ -265,6 +281,18 @@ async def normalize_output(
         asset_value = _get_field(record, asset_field)
         if not asset_value:
             continue
+
+        # crt.sh name_value can contain multiple newline-separated names —
+        # only use the first non-wildcard, non-empty value
+        if isinstance(asset_value, str) and "\n" in asset_value:
+            candidates = [v.strip() for v in asset_value.split("\n") if v.strip()]
+            asset_value = next((v for v in candidates if not v.startswith("*")), candidates[0] if candidates else None)
+            if not asset_value:
+                continue
+
+        # Strip leading wildcard prefix (e.g. *.domain.com → domain.com)
+        if isinstance(asset_value, str) and asset_value.startswith("*."):
+            asset_value = asset_value[2:]
 
         # Infer actual asset type from value when it contains a URL scheme
         actual_asset_type = asset_type

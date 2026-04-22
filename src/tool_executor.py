@@ -16,6 +16,21 @@ from .repositories import complete_tool_execution
 logger = logging.getLogger(__name__)
 
 
+def _apply_input_transform(targets: list[str], transform: str | None) -> list[str]:
+    """Apply a named transform to target values before passing to tool."""
+    if transform == "url_to_host":
+        result = []
+        for t in targets:
+            # Strip scheme and path — keep only hostname[:port]
+            if "://" in t:
+                t = t.split("://", 1)[1]
+            t = t.split("/")[0]  # remove path
+            if t:
+                result.append(t)
+        return result
+    return targets
+
+
 async def run_tool(
     descriptor: dict,
     targets: list[str],
@@ -48,6 +63,8 @@ async def _run_tier1(
     timeout = exec_cfg.get("timeout_seconds", 3600)
     on_nonzero = descriptor.get("error_handling", {}).get("on_nonzero_exit", "skip")
     batch_input = exec_cfg.get("batch_input", True)
+    input_transform = exec_cfg.get("input_transform")
+    targets = _apply_input_transform(targets, input_transform)
 
     # Build env overrides from descriptor's env_vars spec
     env_overrides: dict[str, str] = {}
@@ -79,12 +96,14 @@ async def _run_tier1(
             all_lines.extend(lines)
         return all_lines
 
+    safe_targets = [t.replace("\n", "").replace("\r", "").strip() for t in targets if t.strip()]
     with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as tf:
-        tf.write("\n".join(targets))
+        tf.write("\n".join(safe_targets))
         targets_file = tf.name
 
     args = [a.replace("{{targets_file}}", targets_file) for a in profile["args"]]
-    cmd = [tool_name] + args
+    executable = exec_cfg.get("executable", tool_name)
+    cmd = [executable] + args
 
     logger.info("Running %s: %s", tool_name, " ".join(cmd))
 
@@ -152,7 +171,8 @@ async def _run_tier1_single(
          .replace("{{output_file}}", output_file or "")
         for a in profile["args"]
     ]
-    cmd = [tool_name] + args
+    executable = profile.get("executable", tool_name)
+    cmd = [executable] + args
     logger.info("Running %s (per-target): %s", tool_name, " ".join(cmd))
 
     try:
@@ -216,7 +236,6 @@ async def _run_tier2(
     run_id_short = str(execution_id)[:8]
     subdir = f"t2_{tool_name}_{run_id_short}"
     work_dir = Path("/exports") / subdir
-    work_dir.mkdir(parents=True, exist_ok=True)
     exports_volume = os.environ.get("EXPORTS_VOLUME", "code_exports")
 
     # Build env overrides from descriptor's env_vars spec
@@ -236,29 +255,30 @@ async def _run_tier2(
     if skip_tool:
         return ["SKIP_NO_APIKEY"]
 
-    targets_file = work_dir / "targets.txt"
-    targets_file.write_text("\n".join(targets))
-    output_file = work_dir / "output.jsonl"
-
-    args = [
-        a.replace("{{targets_file}}", f"/exports/{subdir}/targets.txt")
-         .replace("{{output_file}}", f"/exports/{subdir}/output.jsonl")
-        for a in profile["args"]
-    ]
-
-    # Build docker -e flags for env overrides
-    docker_env_flags: list[str] = []
-    for key, val in env_overrides.items():
-        docker_env_flags.extend(["-e", f"{key}={val}"])
-
-    cmd = [
-        "docker", "run", "--rm",
-        "--volume", f"{exports_volume}:/exports",
-    ] + docker_env_flags + [image] + args
-
-    logger.info("Running T2 %s via docker: %s", tool_name, " ".join(cmd))
-
+    work_dir.mkdir(parents=True, exist_ok=True)
     try:
+        targets_file = work_dir / "targets.txt"
+        targets_file.write_text("\n".join(targets))
+        output_file = work_dir / "output.jsonl"
+
+        args = [
+            a.replace("{{targets_file}}", f"/exports/{subdir}/targets.txt")
+             .replace("{{output_file}}", f"/exports/{subdir}/output.jsonl")
+            for a in profile["args"]
+        ]
+
+        # Build docker -e flags for env overrides
+        docker_env_flags: list[str] = []
+        for key, val in env_overrides.items():
+            docker_env_flags.extend(["-e", f"{key}={val}"])
+
+        cmd = [
+            "docker", "run", "--rm",
+            "--volume", f"{exports_volume}:/exports",
+        ] + docker_env_flags + [image] + args
+
+        logger.info("Running T2 %s via docker: %s", tool_name, " ".join(cmd))
+
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
